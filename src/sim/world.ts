@@ -101,6 +101,8 @@ export class World {
   private grace = 0;
   private spawned = 0;
   private leaping = false;
+  /** The car you jumped from. Come down further along the same train and you rode what's between. */
+  private from: [Train, number] | null = null;
   private lastTrain: Train | null | undefined = undefined;
   private reasons: [string, string] = ['', ''];
   private adaptAsked = false;
@@ -435,6 +437,7 @@ export class World {
   }
 
   private leaveRoof(): void {
+    if (this.on && this.car) this.from = [this.on, this.car.index];
     this.grounded = false;
     this.vy = 0;
     this.launched = false;
@@ -454,6 +457,7 @@ export class World {
   private jump(): void {
     if (this.car) { this.car.dipV -= 60; }
     const detached = !!this.car?.detached;
+    if (this.on && this.car) this.from = [this.on, this.car.index];
     if (this.on && this.car && !this.car.cleared && this.car.x + this.car.w < 60) this.clearCar(this.on, this.car);
     this.grounded = false;
     this.launched = false;
@@ -486,6 +490,7 @@ export class World {
     this.on = null;
     this.car = null;
     this.launched = true;
+    this.from = null;
     this.diving = false;
     this.ignoreTrack = -1;
     this.leaping = false;
@@ -543,6 +548,8 @@ export class World {
     this.on = train;
     this.car = car;
     train.ridden = true;
+    if (this.from?.[0] === train) for (const c of train.cars.slice(this.from[1], car.index)) if (!c.cleared) this.clearCar(train, c);
+    this.from = null;
     this.events.push({ type: 'land', hard, reel: false });
     if (this.leaping && !car.detached) {
       this.score += 50;
@@ -566,6 +573,7 @@ export class World {
   private landReel(): void {
     const hard = this.vy > 1100;
     const chosen = this.diving && this.ignoreTrack === 1;
+    this.from = null;
     this.y = T.ROOF[2];
     this.vy = 0;
     this.grounded = true;
@@ -634,8 +642,11 @@ export class World {
     const spec = hatch.spec;
     const others = sleeper.cars.flatMap((c) => (c.hatch && c.hatch !== hatch ? [c.hatch.spec.label] : []));
     this.refill();
-    const missed = this.queue.splice(0, 2);
-    const gone = [...others, ...missed.map((s) => s.label)];
+    // What leaves without you: never the one you chose, and nothing twice.
+    const gone = [...new Set(others)].filter((l) => l !== spec.label);
+    const missed: TrainSpec[] = [];
+    for (const s of this.queue) if (missed.length < 2 && s.label !== spec.label && !gone.includes(s.label)) { missed.push(s); gone.push(s.label); }
+    this.queue = this.queue.filter((s) => !missed.includes(s));
     for (const t of this.trains) this.retire(t);
     for (const c of sleeper.cars) if (c.hatch && c.hatch !== hatch) this.settleFate(c.hatch.spec.label, c.hatch.spec.kind, PASSED);
     for (const s of missed) this.settleFate(s.label, s.kind, PASSED);

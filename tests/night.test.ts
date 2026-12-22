@@ -161,3 +161,18 @@ describe('a generated night', () => {
     expect(run()).toEqual(run());
   });
 });
+
+it('counts the first train as shipped when you hop its notification and ride on', () => {
+  for (const seed of [1, 2, 3, 28, 77]) {
+    const w = new World(tonightPlan(seed), seed);
+    const bot = new Bot(w, { sleeps: false, upper: 0 }, makeRng(seed));
+    let first: { full: boolean } | null = null;
+    while (!first) {
+      bot.update(T.DT);
+      w.step(T.DT);
+      for (const e of w.events.splice(0)) if (e.type === 'ship') first ??= e;
+    }
+    expect(first.full).toBe(true);
+    expect(w.stats.trips).toBe(0);
+  }
+});
