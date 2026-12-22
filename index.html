@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>REDEYE</title>
+  <meta name="description" content="Every deadline is a train and they all leave tonight. Run the roofs, catch what you can, and sleep before dawn." />
+  <meta property="og:title" content="REDEYE" />
+  <meta property="og:description" content="Every deadline is a train and they all leave tonight." />
+  <meta name="theme-color" content="#05060F" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+</head>
+<body>
+  <canvas id="game" aria-label="REDEYE, a side-view running game across moving train roofs"></canvas>
+
+  <nav id="tools" aria-label="Game options">
+    <button id="pause" type="button" aria-label="Pause" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+    <button id="mute" type="button" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 19V5L7.4 9.5z"/><path class="waves" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="cross" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  </nav>
+
+  <main>
+    <section id="title" class="screen">
+      <div class="lockup">
+        <h1><canvas id="logo" role="img" aria-label="REDEYE"></canvas></h1>
+        <p class="lede">Every deadline is a train, and they all leave tonight. Catch what you can. Then sleep.</p>
+      </div>
+      <div class="start">
+        <div class="buttons">
+          <button id="play" class="primary" type="button">Run tonight's line</button>
+          <button id="yours" class="ghost" type="button">Make it your night</button>
+        </div>
+        <p class="controls" id="controls"></p>
+        <div class="record"><span id="record"></span><div id="scarves" role="radiogroup" aria-label="Scarf colour"></div></div>
+      </div>
+    </section>
+
+    <section id="plate" class="screen" hidden>
+      <form id="plate-form">
+        <h2><label for="plate-text">What's on your plate?</label></h2>
+        <p class="sub">Write it the way you'd say it. The Dispatcher turns it into tonight's trains.</p>
+        <textarea id="plate-text" rows="2" maxlength="280" enterkeyhint="go" autocomplete="off" spellcheck="false" placeholder="history essay due tomorrow, call mom, college apps, laundry"></textarea>
+        <canvas id="board" role="img" aria-label="Departure board"></canvas>
+        <p id="plate-line" class="spoken" aria-live="polite"></p>
+        <div class="buttons">
+          <button id="dispatch" class="primary" type="submit">Send it to the Dispatcher</button>
+          <button id="plate-back" class="ghost" type="button">Back</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="paused" class="screen" hidden>
+      <h2>Held at a signal</h2>
+      <p class="controls" id="controls-2"></p>
+      <div class="buttons">
+        <button id="resume" class="primary" type="button">Keep going</button>
+        <button id="restart" class="ghost" type="button">Start the night over</button>
+        <button id="quit" class="ghost" type="button">Leave</button>
+      </div>
+    </section>
+
+    <section id="ending" class="screen" hidden>
+      <div class="morning">
+        <canvas id="tally" role="img"></canvas>
+        <p id="sum"></p>
+        <p id="note" class="spoken" aria-live="polite"></p>
+        <div id="noticed"><h3>What the Dispatcher noticed</h3><ul id="because"></ul></div>
+        <p id="unlock" hidden></p>
+        <div class="buttons">
+          <button id="again" class="primary" type="button">One more night</button>
+          <button id="end-yours" class="ghost" type="button">Make it your night</button>
+          <button id="share" class="ghost" type="button">Copy result</button>
+        </div>
+        <p id="streak"></p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
