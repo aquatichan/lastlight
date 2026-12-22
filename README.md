@@ -60,7 +60,7 @@ Each reply has one shape: `{ trains: [{ label, kind, urgency, stake }], reel_tit
 - TypeScript, Vite, Canvas 2D and Web Audio, with no game engine or framework
 - [Big Shoulders Display](https://fontsource.org/fonts/big-shoulders-display) (OFL)
 
-All art is drawn in code and all sound is synthesised. There are no image or audio files besides the icon.
+All art is drawn in code and all sound is synthesised. The game has no image or audio files besides the icon. The one recording in the repo is the demo video's narration, which is synthetic speech ([`docs/narration.md`](docs/narration.md)). `?demo=1` plays that video in the game itself ([`docs/storyboard.md`](docs/storyboard.md)).
 
 ## Run it
 

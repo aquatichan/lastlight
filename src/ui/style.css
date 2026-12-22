@@ -127,3 +127,11 @@ textarea:focus-visible { outline: none; background: #171d3c; }
   #sum { font-size: 19px; } #sum strong { font-size: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { .morning, #sum .rest { animation: none; } .primary, .ghost { transition: none; } }
+
+/* demo mode */
+.demo, .demo * { cursor: none !important; }
+.demo #tools, .demo #title .record { display: none !important; }
+.demo :focus-visible { outline: none; }
+#cover { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: #05060f; color: var(--haze); font-size: 28px; font-weight: 600; }
+#opener { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: rgba(5, 6, 15, .5); }
+#opener canvas { width: min(980px, 86vw); aspect-ratio: 737 / 100; display: block; }

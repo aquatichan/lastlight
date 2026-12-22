@@ -82,3 +82,4 @@ I built a game about catching everything, and the version that felt right was th
 - GPT was used for early concept discussion.
 - Gemini generates trains, titles and notes while you play. Text typed into Your Night is sent to Google's Gemini API to do that. This app doesn't store it.
 - The demo video's narration is synthetic speech from the open Kokoro-82M model (voice `am_michael`), not a live recording.
+- The video was recorded in the game's demo mode, which replays Gemini's saved answers to two fixed nights. The live site asks Gemini every time.

@@ -1,0 +1,164 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "recorded": "2026-12-22",
+ "plate": "history essay, call mom, robotics, laundry, college apps",
+ "build": {
+  "trains": [
+   {
+    "label": "HISTORY ESSAY",
+    "kind": "local",
+    "urgency": 3,
+    "stake": 3
+   },
+   {
+    "label": "CALL MOM",
+    "kind": "quick",
+    "urgency": 2,
+    "stake": 2
+   },
+   {
+    "label": "ROBOTICS",
+    "kind": "local",
+    "urgency": 2,
+    "stake": 3
+   },
+   {
+    "label": "LAUNDRY",
+    "kind": "quick",
+    "urgency": 1,
+    "stake": 1
+   },
+   {
+    "label": "COLLEGE APPS",
+    "kind": "long",
+    "urgency": 3,
+    "stake": 4
+   },
+   {
+    "label": "FIND SOURCES",
+    "kind": "quick",
+    "urgency": 3,
+    "stake": 3
+   },
+   {
+    "label": "WRITE OUTLINE",
+    "kind": "quick",
+    "urgency": 3,
+    "stake": 3
+   },
+   {
+    "label": "WIRING BOARD",
+    "kind": "local",
+    "urgency": 2,
+    "stake": 2
+   },
+   {
+    "label": "FOLD SHIRTS",
+    "kind": "quick",
+    "urgency": 1,
+    "stake": 1
+   },
+   {
+    "label": "DRAFT ESSAY",
+    "kind": "long",
+    "urgency": 3,
+    "stake": 4
+   },
+   {
+    "label": "SORT PAPERS",
+    "kind": "quick",
+    "urgency": 2,
+    "stake": 2
+   },
+   {
+    "label": "WASH MUGS",
+    "kind": "quick",
+    "urgency": 1,
+    "stake": 1
+   }
+  ],
+  "reel_titles": [
+   "why your history essay can wait",
+   "mom stories that make you call her",
+   "robotics builds gone completely wrong",
+   "folding laundry while half asleep",
+   "college applications made simple",
+   "asmr sorting papers at midnight"
+  ],
+  "line": "That is a heavy yard of cars for one night.",
+  "because": "you included history essay and college apps on the same list"
+ },
+ "adapt": {
+  "trains": [
+   {
+    "label": "FELLOWSHIP",
+    "kind": "quick",
+    "urgency": 3,
+    "stake": 3
+   },
+   {
+    "label": "INTERNSHIP",
+    "kind": "local",
+    "urgency": 2,
+    "stake": 3
+   },
+   {
+    "label": "SCHOLARSHIP",
+    "kind": "long",
+    "urgency": 3,
+    "stake": 4
+   },
+   {
+    "label": "DRAFT ESSAY",
+    "kind": "quick",
+    "urgency": 2,
+    "stake": 2
+   },
+   {
+    "label": "REPLY EMAILS",
+    "kind": "quick",
+    "urgency": 1,
+    "stake": 1
+   },
+   {
+    "label": "WASH DISHES",
+    "kind": "quick",
+    "urgency": 1,
+    "stake": 1
+   },
+   {
+    "label": "FILL FORM",
+    "kind": "quick",
+    "urgency": 3,
+    "stake": 2
+   },
+   {
+    "label": "SORT MAIL",
+    "kind": "quick",
+    "urgency": 1,
+    "stake": 1
+   },
+   {
+    "label": "DRINK WATER",
+    "kind": "quick",
+    "urgency": 1,
+    "stake": 1
+   }
+  ],
+  "reel_titles": [
+   "why fellowship essays go wrong at 2am",
+   "how to survive your internship interview",
+   "what scholarship committees secretly look for",
+   "the truth about sleeping one hour",
+   "closing every browser tab forever"
+  ],
+  "line": "I noticed you kept the fellowship open and switched it to a quick run.",
+  "because": "you left the fellowship halfway and slept an hour and fifteen minutes"
+ },
+ "note": {
+  "trains": [],
+  "reel_titles": [],
+  "line": "The scholarship was still there when you woke. You chose it and slept, and it waited for you. Morning has come.",
+  "because": "you chose to sleep beside scholarship and it was still there when you woke"
+ }
+}

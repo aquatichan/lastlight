@@ -30,23 +30,4 @@ At six, the sun comes up, and there's a note waiting.
 One more night?
 ```
 
-## Shots
-
-| Time | Line starts | Shot |
-|---|---|---|
-| 0:00 | Every night, while I'm asleep | Title screen. The split-flap letters turn over to REDEYE, with the moon clock behind them |
-| 0:12 | This is Red Eye | Press Run tonight's line. The ROOFTOP LINE sign drops in |
-| 0:18 | You run along the roofs | Jump the first notification, reach the engine, launch. On "let go", a red train uncoupling behind the runner |
-| 0:26 | Fall, and the feed catches you | Miss a gap on purpose. The drop slows, then THE FEED CAUGHT YOU and the clock spinning |
-| 0:35 | The night has a Dispatcher | High Bridge. Start on the GEMINI LIVE lamp under the score, then the Dispatcher's line at the Last Coast |
-| 0:50 | Then the blue train comes | THE SLEEPER sign, landing on the blue roof, diving into a hatch. Hold on the dark screen while the other names leave, then the wake up |
-| 1:03 | You can type in your own list | Your Night. Type a real list and let the board flip to it |
-| 1:08 | At six, the sun comes up | The 6:00 AM sign, the dawn, the tally flipping, the multiplier landing |
-| 1:13 | One more night? | The morning note finished, cursor on One more night |
-
-## Recording notes
-
-- Record the Dispatcher and ending shots on [the Vercel build](https://redeye-gamma.vercel.app). The Pages copy has no server, so its lamp says LOCAL.
-- The Sleeper's sign drops at about 12:30 AM on the game clock, 13 seconds in, and the train reaches you about 6 seconds later. The upper train ahead of it always ends just before it starts, so you can land on it from either track.
-- Leave the game's sound in, about 12 dB under the voice. The music drops to a lullaby on the Sleeper, so "close your eyes" has space already.
-- The times above come from the generated audio.
+The shots for each line are in [`storyboard.md`](storyboard.md).

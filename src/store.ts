@@ -25,7 +25,13 @@ function load(): Save {
   } catch { return base; }
 }
 export const save: Save = load();
-export function persist(): void { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window: play on without saving */ } }
+let guest = false;
+/** Demo mode: a clean slate that has seen every hint, and leaves nobody's record behind. */
+export function asGuest(): void {
+  guest = true;
+  Object.assign(save, fresh(), { learned: { jump: 9, dive: 9, sleep: 9, climb: 9 } });
+}
+export function persist(): void { if (guest) return; try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private window: play on without saving */ } }
 
 /** Tonight turns over at midnight UTC, so everyone in the world shares it. */
 export const today = (d = new Date()): string => d.toISOString().slice(0, 10);

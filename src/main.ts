@@ -4,14 +4,15 @@ import { fallbackPlan, parsePlate, tonightPlan } from '../shared/director.js';
 import { hashString, makeRng } from '../shared/rng.js';
 import type { NightPlan } from '../shared/schema.js';
 import { Sound } from './audio/audio.js';
-import { dispatchWithin, dispatcherIsLive, type Dispatch } from './dispatcher.js';
+import type { Demo } from './demo/demo.js';
+import { dispatchWithin, dispatcherIsLive, recorded, type Dispatch } from './dispatcher.js';
 import { clearFlapCache } from './render/flap.js';
 import { FONT, SCARVES } from './render/palette.js';
 import { Renderer, type Stage } from './render/renderer.js';
 import { Bot } from './sim/bot.js';
 import * as T from './sim/tuning.js';
 import { World, type GameEvent } from './sim/world.js';
-import { liveStreak, persist, record, save, today, type Mode } from './store.js';
+import { asGuest, liveStreak, persist, record, save, today, type Mode } from './store.js';
 import { Board } from './ui/board.js';
 
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -34,6 +35,9 @@ let paused = false;
 let freeze = 0;
 let night = 0;
 let endedAt = 0;
+let demo: Demo | null = null;
+/** Demo mode has less time for the ending than a person does. */
+let tempo = 1;
 let world = attractWorld();
 let bot: Bot | null = makeBot();
 
@@ -118,7 +122,7 @@ function again(): void {
 }
 
 function setPaused(p: boolean): void {
-  if (stage !== 'play' || paused === p) return;
+  if (stage !== 'play' || paused === p || demo) return;
   paused = p;
   if (p) { show('paused'); sound.suspend(); $('resume').focus({ preventScroll: true }); } else { show(null); sound.resume(); }
 }
@@ -128,6 +132,7 @@ function setPaused(p: boolean): void {
 let lastYours: NightPlan | null = null;
 let ready: NightPlan | null = null;
 let plateTimer = 0;
+let boardAt = 0;
 let plateRun = 0;
 
 function goPlate(): void {
@@ -162,7 +167,9 @@ $('plate-text').addEventListener('input', () => {
   plateRun++;
   $('dispatch').textContent = 'Send it to the Dispatcher';
   clearTimeout(plateTimer);
-  plateTimer = window.setTimeout(() => board.departures(parsePlate($<HTMLTextAreaElement>('plate-text').value)), 260);
+  const show = () => { boardAt = performance.now(); board.departures(parsePlate($<HTMLTextAreaElement>('plate-text').value)); };
+  // Wait for a pause, but not forever: a fast typist should see it happening too.
+  if (performance.now() - boardAt > 480) show(); else plateTimer = window.setTimeout(show, 260);
 });
 $('plate-text').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $<HTMLFormElement>('plate-form').requestSubmit(); }
@@ -200,6 +207,7 @@ $('plate-form').addEventListener('submit', (e) => {
 /* ---------- a night, as it happens ---------- */
 
 function handle(e: GameEvent): void {
+  if (demo?.keeps(e)) return;
   if (stage === 'title' || stage === 'plate') { if (e.type !== 'say' && e.type !== 'act') view.event(e, world, true); return; }
   view.event(e, world);
   switch (e.type) {
@@ -207,7 +215,7 @@ function handle(e: GameEvent): void {
     case 'dive': sound.dive(); save.learned.dive++; break;
     case 'land': sound.land(e.hard); break;
     case 'car': sound.car(e.index + Math.min(3, world.combo)); break;
-    case 'ship': sound.whistle(e.train.kind === 'long' || e.train.pinned, world.combo); if (!calm) freeze = 0.07; buzz(18); break;
+    case 'ship': sound.whistle(e.train.kind === 'long' || e.train.pinned, world.combo); if (!calm && !demo) freeze = 0.07; buzz(18); break;
     case 'trip': sound.trip(); buzz(45); break;
     case 'leap': sound.heartbeat(); break;
     case 'save': sound.save(); break;
@@ -274,10 +282,10 @@ function dawn(): void {
   // A first fall into the feed in the last seconds makes the early note wrong, so ask again.
   const fresh = draft && draft.slept === w.stats.sleptMinutes && draft.falls === Math.min(1, w.stats.reelFalls);
   const { answer } = fresh ? draft! : askNote();
-  setTimeout(() => { if (n === night && stage === 'end') ending(w, answer); }, calm ? 500 : 2500);
+  setTimeout(() => { if (n === night && stage === 'end') ending(w, answer); }, calm ? 500 : 2500 * tempo);
 }
 
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, calm ? 0 : ms));
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, calm ? 0 : ms * tempo));
 
 function count(el: HTMLElement, from: number, to: number, ms: number, alive: () => boolean): Promise<void> {
   return new Promise((done) => {
@@ -285,7 +293,7 @@ function count(el: HTMLElement, from: number, to: number, ms: number, alive: () 
     let last = -1;
     const tick = (): void => {
       if (!alive()) { done(); return; }
-      const k = calm ? 1 : Math.min(1, (performance.now() - start) / ms);
+      const k = calm ? 1 : Math.min(1, (performance.now() - start) / (ms * tempo));
       el.textContent = (Math.round((from + (to - from) * (1 - (1 - k) ** 3)) / 10) * 10).toLocaleString();
       const beat = Math.floor(k * 12);
       if (beat !== last && k < 1) { last = beat; sound.tick(to > from ? k : 1 - k); }
@@ -326,9 +334,9 @@ function ending(w: World, answer: Promise<Dispatch>): void {
   const bullets = (list: string[]) => $('because').replaceChildren(...list.map((b) => { const li = document.createElement('li'); li.textContent = b; return li; }));
   bullets(w.becauses);
   const prize = SCARVES.find((sc) => sc.id === out.unlocked.at(-1));
-  $('unlock').hidden = !prize;
-  if (prize) { $('unlock').textContent = `New scarf: ${prize.name}`; $('unlock').style.setProperty('--c', prize.color); save.scarf = prize.id; persist(); }
-  const foot = (by: string) => { $('streak').textContent = [mode === 'tonight' ? `${out.streak}-night streak` : `best ${save.best.yours.toLocaleString()}`, by].filter(Boolean).join('  /  '); };
+  $('unlock').hidden = !prize || !!demo;
+  if (prize && !demo) { $('unlock').textContent = `New scarf: ${prize.name}`; $('unlock').style.setProperty('--c', prize.color); save.scarf = prize.id; persist(); }
+  const foot = (by: string) => { $('streak').textContent = demo ? by : [mode === 'tonight' ? `${out.streak}-night streak` : `best ${save.best.yours.toLocaleString()}`, by].filter(Boolean).join('  /  '); };
   foot('');
   $('share').textContent = 'Copy result';
   const panel = $('ending');
@@ -352,7 +360,7 @@ function ending(w: World, answer: Promise<Dispatch>): void {
     sound.stamp(w.rest >= 1);
     await count(strong, w.score, w.finalScore, 700, alive);
     strong.textContent = w.finalScore.toLocaleString();
-    if (out.best && alive()) sum.append('  New best');
+    if (out.best && alive() && !demo) sum.append('  New best');
     await wait(250);
     if (alive()) panel.dataset.step = '2';
   })();
@@ -486,7 +494,7 @@ let qa: Bot | null = null;
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min(demo ? 0.25 : 0.1, (now - last) / 1000);
   last = now;
   advance(dt);
 }
@@ -495,10 +503,12 @@ function advance(dt: number): void {
   if (!paused) {
     if (freeze > 0) freeze -= dt;
     else {
-      bank += Math.min(dt, 0.06);
+      // The demo has to keep up with its narration, so it never drops time.
+      bank += demo ? dt : Math.min(dt, 0.06);
       while (bank >= T.DT) {
         bank -= T.DT;
-        if (bot) { bot.update(T.DT); world.minute = 20; world.fatigue = 0; } else if (qa && stage === 'play') qa.update(T.DT); else world.input.held = held.size > 0;
+        demo?.step(T.DT);
+        if (bot) { bot.update(T.DT); world.minute = 20; world.fatigue = 0; } else if (qa && stage === 'play') qa.update(T.DT); else if (!demo) world.input.held = held.size > 0;
         world.step(T.DT);
         ensureFinalAct();
         if (world.events.length) for (const e of world.events.splice(0)) handle(e);
@@ -518,7 +528,7 @@ function advance(dt: number): void {
     stage: stage === 'plate' ? 'title' : stage,
     dt, lead: paused || freeze > 0 ? 0 : bank * world.timeScale,
     scarf: SCARVES.find((s) => s.id === save.scarf) ?? SCARVES[0]!,
-    prompt: prompt(), live, paused, touch,
+    prompt: demo ? null : prompt(), live, taped: !!demo, paused, touch,
     teach: stage === 'play' && night < 4 && save.learned.sleep < 4 ? KEYS : null,
     choice: stage === 'play' && save.learned.dive < 3 && world.marks.length < 5 ? KEYS : null,
   });
@@ -530,6 +540,76 @@ goTitle();
 requestAnimationFrame(frame);
 void dispatcherIsLive().then((l) => { live = l; });
 void document.fonts.load(`800 40px ${FONT}`).then(() => { clearFlapCache(); for (const b of [logo, board, tally]) b.redraw(); view.resize(); });
+
+if (new URLSearchParams(location.search).has('demo')) void startDemo();
+
+/** ?demo=1 plays the video by itself. ?demo=1&voice=1 plays the narration with it. */
+async function startDemo(): Promise<void> {
+  asGuest();
+  document.body.classList.add('demo');
+  const cover = document.createElement('div');
+  cover.id = 'cover';
+  cover.innerHTML = '<p>Demo mode. Press Space to roll.</p>';
+  const opener = document.createElement('div');
+  opener.id = 'opener';
+  opener.hidden = true;
+  const strip = document.createElement('canvas');
+  opener.append(strip);
+  document.body.append(opener, cover);
+  const flaps = new Board(strip, calm);
+  flaps.onFlip = (n) => sound.flap(n);
+  const { Demo, TAPE } = await import('./demo/demo.js');
+  Object.assign(recorded, { model: TAPE.model, build: TAPE.build, adapt: TAPE.adapt, note: TAPE.note });
+  const box = $<HTMLTextAreaElement>('plate-text');
+  const film = new Demo({
+    opening(word) {
+      opener.hidden = word === null;
+      if (word === null) { goTitle(); return; }
+      show(null);
+      const pad = Math.floor((11 - word.length) / 2);
+      flaps.word((' '.repeat(pad) + word).padEnd(11));
+    },
+    night(w, sign) {
+      stage = 'play';
+      night++;
+      bot = null;
+      world = w;
+      if (sign) view.begin(w, 'play'); else view.cut(w);
+      sound.act = w.act;
+      show(null);
+    },
+    event: (e) => handle(e),
+    say: (line) => view.say(line),
+    lamp: (on) => { live = on; },
+    plate: goPlate,
+    type(text) { box.value = text; box.dispatchEvent(new Event('input')); },
+    send: () => $<HTMLFormElement>('plate-form').requestSubmit(),
+  });
+  demo = film;
+  tempo = 0.45;
+  goTitle();
+  const voice = new URLSearchParams(location.search).has('voice') ? new Audio(new URL('../docs/narration.mp3', import.meta.url).href) : null;
+  if (voice) { voice.preload = 'auto'; sound.level = 0.55; }
+  let pressed = false;
+  // Nothing you touch can spoil a take. R starts over, Escape leaves.
+  const guard = (e: Event) => {
+    if (e instanceof KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || /^F\d/.test(e.key)) return;
+      if (e.code === 'KeyR') location.reload();
+      if (e.code === 'Escape') location.search = '';
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (pressed || !(e.type === 'pointerdown' || (e instanceof KeyboardEvent && e.type === 'keydown' && e.code === 'Space'))) return;
+    pressed = true;
+    void sound.start();
+    // Unlock the voice inside the click, then hold it for the first frame.
+    if (voice) void voice.play().then(() => { if (!film.rolling) { voice.pause(); voice.currentTime = 0; } }).catch(() => {});
+    cover.replaceChildren();
+    setTimeout(() => { film.rolling = true; cover.remove(); if (voice) void voice.play(); }, 1000);
+  };
+  for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'click'] as const) addEventListener(type, guard, { capture: true });
+}
 
 // Test hooks for scripts/shots.mjs: only in dev, or with ?qa in the address.
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('qa')) {

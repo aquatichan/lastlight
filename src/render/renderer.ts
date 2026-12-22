@@ -16,7 +16,7 @@ export interface Keys { jump: string; up: string; down: string }
 /** What the place does to you, under its name on the sign. */
 const RULES = ['EVERY PHONE IN THE CITY IS AWAKE', 'THE WIND CARRIES YOU FURTHER', 'QUIET PHONES, SHORT FUSES'] as const;
 
-export interface FrameOptions { touch: boolean; teach: Keys | null; choice: Keys | null; stage: Stage; dt: number; lead: number; scarf: Scarf; prompt: string | null; live: boolean; paused: boolean }
+export interface FrameOptions { touch: boolean; teach: Keys | null; choice: Keys | null; stage: Stage; dt: number; lead: number; scarf: Scarf; prompt: string | null; live: boolean; taped: boolean; paused: boolean }
 
 const PINGS = ['someone is typing', '3 new likes', 'you were mentioned', 'last chance', 'seen 2:14 AM', 'new follower', 'reply all', 'only 4 spots left'];
 
@@ -117,6 +117,14 @@ export class Renderer {
     this.scoreShown = 0;
     if (stage === 'title' && this.view.w > 900) this.rx = this.view.w * 0.52;
     this.runner.reset(this.rx, w.y);
+  }
+
+  /** Cut into a night that's already going. Your eyes open on it. */
+  cut(w: World): void {
+    this.begin(w, 'play');
+    this.settle(w);
+    this.shut = this.calm ? 0 : 1;
+    this.scoreShown = w.score;
   }
 
   /** Drop leftovers after the test hooks jump ahead in time. */
@@ -760,7 +768,7 @@ export class Renderer {
     g.globalAlpha = 0.75;
     g.fillStyle = '#AEB6E0';
     g.font = font(17 * k, 500);
-    g.fillText(o.live ? 'DISPATCHER: GEMINI LIVE' : 'DISPATCHER: LOCAL', x + 16, ly + 1);
+    g.fillText(o.live ? (o.taped ? 'DISPATCHER: GEMINI' : 'DISPATCHER: GEMINI LIVE') : 'DISPATCHER: LOCAL', x + 16, ly + 1);
     g.globalAlpha = 1;
 
     if (this.caption && !w.sleeping) {

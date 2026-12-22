@@ -6,8 +6,13 @@ const NO_SERVER = import.meta.env.VITE_DISPATCH === 'off';
 
 export interface Dispatch { plan: NightPlan; live: boolean; reason: string }
 
+/** Demo mode puts Gemini's recorded answers here, so a recording comes out the same every take. */
+export const recorded: { model: string } & Partial<Record<DispatchRequest['mode'], NightPlan>> = { model: '' };
+
 /** Always resolves, always playable. The server falls back by itself; this covers the server being unreachable. */
 export async function dispatch(req: DispatchRequest): Promise<Dispatch> {
+  const tape = recorded[req.mode];
+  if (tape) { await new Promise((r) => setTimeout(r, 450)); return { plan: tape, live: true, reason: recorded.model }; }
   const started = performance.now();
   let out: Dispatch;
   try {
