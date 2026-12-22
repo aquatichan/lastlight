@@ -59,9 +59,9 @@ describe('api/dispatch', () => {
   });
 
   it('never shows half a word or half a title, or turns sleep into a train', () => {
-    const plan = validatePlan({ ...good, trains: [...good.trains, { label: 'Robotics regional' }, { label: 'Sleep' }],
+    const plan = validatePlan({ ...good, trains: [...good.trains, { label: 'Robotics regional' }, { label: 'Write introduction' }, { label: 'Sleep' }],
       reel_titles: ['one more video', 'just this one', 'ten desks', 'how to build a robot axle out of old forks'] }, 'build')!;
-    expect(plan.trains.map((t) => t.label)).toContain('ROBOTICS');
+    expect(plan.trains.map((t) => t.label)).toEqual(expect.arrayContaining(['ROBOTICS', 'WRITE']));
     expect(plan.trains.map((t) => t.label)).not.toContain('SLEEP');
     expect(plan.reel_titles).toEqual(['one more video', 'just this one', 'ten desks']);
   });

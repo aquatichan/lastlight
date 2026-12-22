@@ -47,11 +47,11 @@ const KINDS: readonly Kind[] = ['quick', 'local', 'long'];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Cut on a word boundary when that keeps most of the text. */
-export function clip(text: string, max: number): string {
+export function clip(text: string, max: number, keep = max * 0.5): string {
   if (text.length <= max) return text;
   const cut = text.slice(0, max + 1);
   const space = cut.lastIndexOf(' ');
-  return (space >= max * 0.5 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s,;:\-/&+]+$/, '');
+  return (space >= keep ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s,;:\-/&+]+$/, '');
 }
 
 export function cleanText(value: unknown, max: number): string {
@@ -67,7 +67,7 @@ export function cleanText(value: unknown, max: number): string {
 
 export function cleanLabel(value: unknown): string {
   const plain = cleanText(value, 80).toUpperCase().replace(/[.,;:!"()]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return clip(plain, LIMITS.label);
+  return clip(plain, LIMITS.label, 4);
 }
 
 const int = (v: unknown, lo: number, hi: number, fallback: number): number =>
