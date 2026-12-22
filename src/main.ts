@@ -289,7 +289,7 @@ function ending(w: World, answer: Promise<Dispatch>): void {
 function shareText(): string {
   const s = world.stats;
   const strip = world.marks.map((m) => ({ ship: '🟧', sleep: '🟦', reel: '🟪' })[m]).slice(0, 40).join('');
-  return `REDEYE ${mode === 'tonight' ? day : 'my own night'}\n${strip}\nshipped ${s.shipped.length}, slept ${T.sleptText(s.sleptMinutes).toLowerCase()}, let go of ${s.letGo}\n${world.finalScore.toLocaleString()}\n${location.origin}`;
+  return `REDEYE ${mode === 'tonight' ? day : 'my own night'}\n${strip}\nshipped ${s.shipped.length}, slept ${T.sleptText(s.sleptMinutes).toLowerCase()}, let go of ${s.letGo}\n${world.finalScore.toLocaleString()}\n${location.origin}${location.pathname}`;
 }
 
 /* ---------- prompts: said once or twice, in the place they matter ---------- */

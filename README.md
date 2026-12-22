@@ -29,7 +29,7 @@ The night crosses three places: the Rooftop Line, the High Bridge and the Last C
 
 ## The AI Dispatcher
 
-`api/dispatch.ts` is a Vercel function and the only code that reads the Gemini key. It calls Google's Gemini API (`gemini-3.5-flash-lite` by default) three times a night:
+`api/dispatch.ts` is a serverless function and the only code that reads the Gemini key. It calls Google's Gemini API (`gemini-3.5-flash-lite` by default) three times a night:
 
 | When | What Gemini gets | What changes in the game |
 |---|---|---|
@@ -72,7 +72,15 @@ npm install
 npm run dev
 ```
 
-It works with no key. For live Gemini, copy `.env.example` to `.env` and set `GEMINI_API_KEY`. On Vercel, import the repo and set the same variable; `GEMINI_MODEL` is optional.
+It works with no key. For live Gemini, copy `.env.example` to `.env` and set `GEMINI_API_KEY`. `GEMINI_MODEL` is optional.
+
+### Hosting
+
+| Host | Dispatcher | Set up |
+|---|---|---|
+| GitHub Pages | local only, there is no server | `.github/workflows/pages.yml` tests, builds and deploys every push to `main` |
+| Netlify | live Gemini | import the repo and set `GEMINI_API_KEY`; `netlify/functions/dispatch.ts` wraps the same handler |
+| Vercel | live Gemini | import the repo and set `GEMINI_API_KEY`; `api/dispatch.ts` runs as is |
 
 ```bash
 npm test

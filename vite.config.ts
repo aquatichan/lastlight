@@ -25,5 +25,6 @@ function localDispatch(): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'GEMINI_');
   for (const [k, v] of Object.entries(env)) process.env[k] ??= v;
-  return { plugins: [localDispatch()], build: { target: 'es2022' } };
+  // Relative paths, so the same build works at a domain root and under /lastlight/ on GitHub Pages.
+  return { base: './', plugins: [localDispatch()], build: { target: 'es2022' } };
 });

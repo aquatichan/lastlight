@@ -1,0 +1,24 @@
+// Plays a whole Your Night on a static host and fails on any missing file or API call. Usage: URL=... node scripts/static-check.mjs
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const bad = []; const calls = []; const log = [];
+page.on('pageerror', (e) => bad.push(e.message));
+page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
+page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.url()); });
+page.on('console', (m) => { if (m.text().startsWith('[dispatcher]')) log.push(m.text()); if (m.type() === 'error') bad.push(m.text()); });
+await page.goto(process.env.URL);
+await page.waitForFunction(() => window.redeye && document.fonts.check('800 40px "Big Shoulders Display Variable"'));
+await page.click('#yours');
+await page.fill('#plate-text', 'history essay due tomorrow, call mom');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('#dispatch').textContent === 'Board the train');
+await page.waitForTimeout(300);
+await page.click('#dispatch');
+await page.evaluate(() => { const r = window.redeye; r.autoplay(true); r.skip((w) => w.ended); });
+await page.waitForFunction(() => document.querySelector('#streak').textContent.includes('note by'), null, { timeout: 12000 });
+const result = { credit: await page.textContent('#streak'), log, apiCalls: calls, bad };
+console.log(JSON.stringify(result, null, 1));
+await browser.close();
+process.exit(bad.length || calls.length ? 1 : 0);

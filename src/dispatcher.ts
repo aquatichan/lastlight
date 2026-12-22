@@ -1,6 +1,9 @@
 import { fallbackPlan } from '../shared/director.js';
 import { validatePlan, type DispatchRequest, type NightPlan } from '../shared/schema.js';
 
+/** Static hosts have no server to ask, so don't knock. */
+const NO_SERVER = import.meta.env.VITE_DISPATCH === 'off';
+
 export interface Dispatch { plan: NightPlan; live: boolean; reason: string }
 
 /** Always resolves, always playable. The server falls back by itself; this covers the server being unreachable. */
@@ -8,6 +11,7 @@ export async function dispatch(req: DispatchRequest): Promise<Dispatch> {
   const started = performance.now();
   let out: Dispatch;
   try {
+    if (NO_SERVER) throw new Error('static_host');
     const res = await fetch('/api/dispatch', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -27,6 +31,7 @@ export async function dispatch(req: DispatchRequest): Promise<Dispatch> {
 }
 
 export async function dispatcherIsLive(): Promise<boolean> {
+  if (NO_SERVER) return false;
   try {
     const res = await fetch('/api/dispatch', { signal: AbortSignal.timeout(4000) });
     return res.ok && ((await res.json()) as { dispatcher?: string }).dispatcher === 'gemini';
