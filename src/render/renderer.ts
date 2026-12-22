@@ -157,7 +157,7 @@ export class Renderer {
         // The first few launches have arrows beside the runner, so the words start above them.
         const lift = this.teaching ? 84 : 0;
         fx.word(`+${e.points}`, x + 58, y - 176 - lift, C.amberHot, e.train.pinned ? 56 : 42);
-        fx.word(e.train.pinned ? `${e.train.spec.label} WAITED FOR YOU` : `${e.train.spec.label} ${e.full ? 'SHIPPED' : 'CAUGHT LATE'}`, x + 58, y - 138 - lift, C.paper, 26);
+        fx.word(e.train.pinned ? `${e.train.spec.label} WAITED FOR YOU` : `${e.train.spec.label} ${e.full ? 'SHIPPED' : 'HALF DONE'}`, x + 58, y - 138 - lift, C.paper, 26);
         break;
       }
       case 'trip':

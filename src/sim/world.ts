@@ -11,7 +11,7 @@ export interface Car {
 }
 export interface Train {
   id: number; track: 0 | 1; kind: Kind | 'sleeper'; spec: TrainSpec; cars: Car[];
-  armed: boolean; ridden: boolean; cleared: number; shipped: boolean; pinned: boolean; slack: number;
+  armed: boolean; ridden: boolean; cleared: number; shipped: boolean; tripped: boolean; pinned: boolean; slack: number;
 }
 
 export type GameEvent =
@@ -40,7 +40,7 @@ export type Mark = 'ship' | 'sleep' | 'reel';
 
 const PASSED = 0;
 const LEFT = 1;
-const LATE = 2;
+const HALF = 2;
 const SHIPPED = 3;
 /** Where the first ping of every night waits. */
 const FIRST_PING = 500;
@@ -81,8 +81,8 @@ export class World {
 
   readonly marks: Mark[] = [];
   readonly stats: NightStats = {
-    shipped: [], late: [], abandoned: [], letGo: 0, trips: 0, reelSeconds: 0, reelFalls: 0, sleptMinutes: 0, chosen: [], score: 0,
-    byKind: { quick: { shipped: 0, late: 0, abandoned: 0, passed: 0 }, local: { shipped: 0, late: 0, abandoned: 0, passed: 0 }, long: { shipped: 0, late: 0, abandoned: 0, passed: 0 } },
+    shipped: [], half: [], abandoned: [], letGo: 0, trips: 0, reelSeconds: 0, reelFalls: 0, sleptMinutes: 0, chosen: [], score: 0,
+    byKind: { quick: { shipped: 0, half: 0, abandoned: 0, passed: 0 }, local: { shipped: 0, half: 0, abandoned: 0, passed: 0 }, long: { shipped: 0, half: 0, abandoned: 0, passed: 0 } },
   };
 
   private rng: Rng;
@@ -192,7 +192,7 @@ export class World {
       cars.push({ x, w: cw, engine, index: i, detached: false, drift: 0, detachAt: Infinity, cleared: false, hazards: [], dip: 0, dipV: 0 });
       x += cw + T.CAR_GAP;
     }
-    const train: Train = { id: this.nextId++, track, kind, spec, cars, armed: false, ridden: false, cleared: 0, shipped: false, pinned: false, slack: (T.SLACK[spec.urgency] ?? 0.8) * T.SLACK_BY_ACT[this.act]! };
+    const train: Train = { id: this.nextId++, track, kind, spec, cars, armed: false, ridden: false, cleared: 0, shipped: false, tripped: false, pinned: false, slack: (T.SLACK[spec.urgency] ?? 0.8) * T.SLACK_BY_ACT[this.act]! };
     this.frontier[track] = x - T.CAR_GAP;
     if (kind !== 'sleeper' && this.spawned++ > 0) this.addHazards(train, tail);
     this.trains.push(train);
@@ -333,17 +333,17 @@ export class World {
     if (old && old.fate >= fate) return;
     this.fates.set(label, { kind, fate });
     const s = this.stats;
-    s.late = s.late.filter((l) => l !== label);
+    s.half = s.half.filter((l) => l !== label);
     s.abandoned = s.abandoned.filter((l) => l !== label);
     if (fate === SHIPPED) s.shipped.push(label);
-    if (fate === LATE) s.late.push(label);
+    if (fate === HALF) s.half.push(label);
     if (fate === LEFT) s.abandoned.push(label);
-    const zero = (): KindTally => ({ shipped: 0, late: 0, abandoned: 0, passed: 0 });
+    const zero = (): KindTally => ({ shipped: 0, half: 0, abandoned: 0, passed: 0 });
     s.byKind = { quick: zero(), local: zero(), long: zero() };
     s.letGo = 0;
     for (const f of this.fates.values()) {
-      s.byKind[f.kind][(['passed', 'abandoned', 'late', 'shipped'] as const)[f.fate]!]++;
-      if (f.fate < LATE) s.letGo++;
+      s.byKind[f.kind][(['passed', 'abandoned', 'half', 'shipped'] as const)[f.fate]!]++;
+      if (f.fate < HALF) s.letGo++;
     }
   }
 
@@ -496,8 +496,9 @@ export class World {
     this.combo++;
     const points = Math.round((train.spec.stake * 100 * portion * (1 + 0.25 * Math.min(8, this.combo - 1)) * (train.pinned ? 3 : 1)) / 10) * 10;
     this.score += points;
-    const full = portion > 0.99;
-    this.settleFate(train.spec.label, train.kind, full ? SHIPPED : LATE);
+    // Shipped means the whole thing, and nothing pulled you away from it.
+    const full = portion > 0.99 && !train.tripped;
+    this.settleFate(train.spec.label, train.kind, full ? SHIPPED : HALF);
     this.marks.push('ship');
     this.events.push({ type: 'ship', train, points, combo: this.combo, full });
   }
@@ -618,6 +619,7 @@ export class World {
         h.hit = true;
         this.tripT = 0.6;
         this.tripAir = 0.7;
+        this.on.tripped = true;
         this.stats.trips++;
         this.events.push({ type: 'trip' });
         return;

@@ -10,13 +10,13 @@ A night of deadlines, played on the roofs of moving trains.
 
 It's 11:48 PM. Every opportunity is a train leaving now, and you run along the roofs.
 
-- **Amber trains** are opportunities. Run from the tail to the engine to ship one. Join partway and it's caught late, for fewer points. The whistle launches you, and you choose the next train in the air.
+- **Amber trains** are opportunities. Run from the tail to the engine without a stumble to ship one. Join partway, or trip over a notification, and it's only half done. The whistle launches you, and you choose the next train in the air.
 - **Red** means a deadline. Cars uncouple behind you, and a stumble can leave you on one.
 - **Notifications** sit on the roofs. Jump them or they trip you.
 - **The violet Reel train** runs under everything. If you fall, the feed catches you. It pays, less each time, while the clock runs four times faster.
 - **You get tired.** Eyelids close in from the edges and sound goes dull. A band holding both roofs always stays clear, and you never lose control.
 - **The blue Sleeper** has hatches named after upcoming trains. Dive into one, lose the others, and wake up beside it, rested. A train you slept for is worth triple.
-- At 6:00 AM your score is multiplied by how much you slept. With no sleep that's x0.4. The board counts each train once, by the best you did with it: shipped, caught late or let go.
+- At 6:00 AM your score is multiplied by how much you slept. With no sleep that's x0.4. The board counts each train once, by the best you did with it: shipped, half done or let go.
 
 The night crosses three places. The Rooftop Line has the most notifications, the wind on the High Bridge carries your launches further, and the Last Coast is quieter with shorter fuses.
 

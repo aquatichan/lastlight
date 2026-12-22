@@ -151,8 +151,8 @@ function buildPlan(plate: string): NightPlan {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function adaptPlan(s: NightStats, plate?: string): NightPlan {
-  const rng = makeRng(hashString(JSON.stringify([s.shipped, s.late, s.abandoned, s.letGo, plate ?? ''])));
-  const done = new Set([...s.shipped, ...s.late]);
+  const rng = makeRng(hashString(JSON.stringify([s.shipped, s.half, s.abandoned, s.letGo, plate ?? ''])));
+  const done = new Set([...s.shipped, ...s.half]);
   const base = (plate && !CRISIS.test(plate) ? buildPlan(plate).trains : plate ? crisisPlan().trains : shuffle(rng, TONIGHT)).filter((x) => !done.has(x.label));
   // Whatever you walked away from comes round again before morning.
   const again = s.abandoned.filter((l) => !done.has(l)).slice(-3).map((label): TrainSpec => t(label, 'local', 2, 5));
@@ -178,7 +178,7 @@ function adaptPlan(s: NightStats, plate?: string): NightPlan {
     trains.sort((a, b) => b.stake - a.stake);
   } else {
     line = 'You can handle more than I thought. Last stretch, no slack.';
-    because = `you took ${plural((['quick', 'local', 'long'] as const).reduce((n, k) => n + s.byKind[k].shipped + s.byKind[k].late, 0), 'train')} to the engine with ${plural(s.trips, 'stumble')}`;
+    because = `you took ${plural((['quick', 'local', 'long'] as const).reduce((n, k) => n + s.byKind[k].shipped + s.byKind[k].half, 0), 'train')} to the engine with ${plural(s.trips, 'stumble')}`;
     trains = trains.map((x) => ({ ...x, urgency: Math.min(3, x.urgency + 1) }));
   }
   while (trains.length < 6) trains.push(TONIGHT[trains.length]!);

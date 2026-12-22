@@ -297,13 +297,13 @@ function count(el: HTMLElement, from: number, to: number, ms: number, alive: () 
 
 function manifest(w: World): Node[] {
   const room = innerHeight < 520 ? 4 : 7;
-  const { shipped, late, chosen } = w.stats;
-  const waited = [...new Set(chosen)].filter((l) => shipped.includes(l) || late.includes(l));
-  const names = [...waited, ...[...late, ...shipped].filter((l) => !waited.includes(l)).reverse()];
+  const { shipped, half, chosen } = w.stats;
+  const waited = [...new Set(chosen)].filter((l) => shipped.includes(l) || half.includes(l));
+  const names = [...waited, ...[...half, ...shipped].filter((l) => !waited.includes(l)).reverse()];
   const out: Node[] = names.slice(0, room).map((l, i) => {
     const el = document.createElement('span');
     el.textContent = l;
-    if (late.includes(l)) { el.className = 'late'; el.title = 'Caught late'; }
+    if (half.includes(l)) { el.className = 'half'; el.title = 'Half done'; }
     if (i < waited.length) { el.className = 'waited'; el.title = 'You slept, and it waited'; }
     return el;
   });
@@ -316,7 +316,7 @@ function ending(w: World, answer: Promise<Dispatch>): void {
   const n = night;
   const alive = () => n === night && stage === 'end';
   const out = record(mode, w.finalScore, s.chosen.length, s.reelFalls, day);
-  tally.el.setAttribute('aria-label', `${s.shipped.length} trains shipped, ${s.late.length} caught late, ${s.letGo} let go, slept ${T.sleptText(s.sleptMinutes)}`);
+  tally.el.setAttribute('aria-label', `${s.shipped.length} trains shipped, ${s.half.length} half done, ${s.letGo} let go, slept ${T.sleptText(s.sleptMinutes)}`);
   const strong = document.createElement('strong');
   strong.textContent = '0';
   const sum = document.createElement('span');
@@ -334,7 +334,7 @@ function ending(w: World, answer: Promise<Dispatch>): void {
   const panel = $('ending');
   panel.dataset.step = '0';
   show('ending');
-  tally.tally([['SHIPPED', String(s.shipped.length)], ['CAUGHT LATE', String(s.late.length)], ['LET GO', String(s.letGo)], ['SLEPT', T.sleptText(s.sleptMinutes)]]);
+  tally.tally([['SHIPPED', String(s.shipped.length)], ['HALF DONE', String(s.half.length)], ['LET GO', String(s.letGo)], ['SLEPT', T.sleptText(s.sleptMinutes)]]);
   $('again').focus({ preventScroll: true });
 
   // The night's work first. Then what sleep did to it. Then what it meant.
@@ -382,7 +382,7 @@ const byLocal = (reason: string) => (/static_host|no_key/.test(reason) ? 'note b
 function shareText(): string {
   const s = world.stats;
   const strip = world.marks.map((m) => ({ ship: '🟧', sleep: '🟦', reel: '🟪' })[m]).slice(0, 40).join('');
-  return `REDEYE ${mode === 'tonight' ? day : 'my own night'}\n${strip}\nshipped ${s.shipped.length}, caught ${s.late.length} late, let go of ${s.letGo}, slept ${T.sleptText(s.sleptMinutes).toLowerCase()}\n${world.finalScore.toLocaleString()}\n${location.origin}${location.pathname}`;
+  return `REDEYE ${mode === 'tonight' ? day : 'my own night'}\n${strip}\nshipped ${s.shipped.length}, half did ${s.half.length}, let go of ${s.letGo}, slept ${T.sleptText(s.sleptMinutes).toLowerCase()}\n${world.finalScore.toLocaleString()}\n${location.origin}${location.pathname}`;
 }
 
 /* ---------- prompts: said once or twice, in the place they matter ---------- */
@@ -399,7 +399,7 @@ function prompt(): string | null {
   if (w.onReel) return l.climb < 3 ? (touch ? 'hold right side to climb out' : 'hold SPACE to climb out') : null;
   if (on?.kind === 'sleeper' && l.sleep < 2) return touch ? 'tap left side on a hatch to sleep' : 'press DOWN on a hatch to sleep';
   // The first ping has its own sign. After that, only remind someone who needs it.
-  if (on && on.kind !== 'sleeper' && on.id !== 1 && (l.jump < 3 || w.stats.trips > 1) && w.stats.shipped.length + w.stats.late.length < 5) {
+  if (on && on.kind !== 'sleeper' && on.id !== 1 && (l.jump < 3 || w.stats.trips > 1) && w.stats.shipped.length + w.stats.half.length < 5) {
     const reach = w.runSpeed * 0.62;
     if (on.cars.some((c) => c.hazards.some((h) => !h.hit && c.x + h.at > 0 && c.x + h.at < reach))) return touch ? 'tap right side to jump' : 'SPACE to jump';
   }
