@@ -24,6 +24,8 @@ export class Sound {
   private feedStep = 0;
   private feedNext = 0;
   muted = false;
+  /** Turned down when a voice is talking over the game. */
+  level = 2.1;
   act = 0;
   energy = 0;
   onReel = false;
@@ -49,7 +51,7 @@ export class Sound {
     squash.threshold.value = -16;
     squash.ratio.value = 5;
     this.master = c.createGain();
-    this.master.gain.value = this.muted ? 0 : 1.5;
+    this.master.gain.value = this.muted ? 0 : this.level;
     this.tone = c.createBiquadFilter();
     this.tone.type = 'lowpass';
     this.tone.frequency.value = 18000;
@@ -75,8 +77,13 @@ export class Sound {
     src.loop = true;
     const band = c.createBiquadFilter();
     band.type = 'highpass';
-    band.frequency.value = 1400;
-    src.connect(band).connect(this.rain);
+    band.frequency.value = 700;
+    // Without a ceiling this is static, not rain.
+    const roof = c.createBiquadFilter();
+    roof.type = 'lowpass';
+    roof.frequency.value = 2600;
+    roof.Q.value = 0.3;
+    src.connect(band).connect(roof).connect(this.rain);
     src.start();
     this.wind = bus(0);
     const air = c.createBufferSource();
@@ -98,7 +105,7 @@ export class Sound {
     this.next = this.feedNext = this.clackAt = c.currentTime + 0.05;
   }
 
-  setMuted(m: boolean): void { this.muted = m; if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 1.5, this.ctx.currentTime, 0.03); }
+  setMuted(m: boolean): void { this.muted = m; if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : this.level, this.ctx.currentTime, 0.03); }
   suspend(): void { void this.ctx?.suspend(); }
   resume(): void { void this.ctx?.resume(); }
 
@@ -141,7 +148,7 @@ export class Sound {
     // Tired ears: the world goes behind a wall long before your eyes do.
     const ears = 18000 * Math.pow(0.13, Math.max(0, (this.tired - 0.5) * 2)) * (1 - this.hush * 0.55);
     this.tone.frequency.setTargetAtTime(asleep ? 260 : ears, now, asleep ? 0.12 : 0.35);
-    this.wind.gain.setTargetAtTime((this.running ? [0, 0.3, 0.14][this.act]! * (this.airborne ? 1.7 : 1) : 0) * (1 - this.hush * 0.7), now, 0.25);
+    this.wind.gain.setTargetAtTime((this.running ? [0, 0.2, 0.14][this.act]! * (this.airborne ? 1.7 : 1) : 0) * (1 - this.hush * 0.7), now, 0.25);
     this.rain.gain.setTargetAtTime(0.055 * wet, now, 0.4);
     this.feed.gain.setTargetAtTime(this.onReel ? 0.5 : 0, now, 0.12);
     this.music.gain.setTargetAtTime(this.onReel ? 0.1 : 0.5 - this.hush * 0.14, now, 0.15);
