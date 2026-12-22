@@ -21,12 +21,16 @@ export const TAPE = { model: tape.model, plate: tape.plate, build: plan(tape.bui
 
 /** When each shot starts, in seconds of narration. */
 export const CUT = {
-  title: 12, run: 15.65, bridge: 34.95, coast: 40.95, local: 43.9, gemini: 48.9, sleeper: 48.9, plate: 62.6, send: 65, dawn: 67.4, six: 68.7, end: 78,
+  card: -3.4, title: 12, run: 15.65, bridge: 34.95, coast: 40.95, local: 43.9, gemini: 48.9, sleeper: 48.9, plate: 62.6, send: 65, dawn: 67.4, six: 68.7, outro: 76.7, end: 81.4,
 } as const;
 const RUN_SEED = 17628;
 const NIGHT_SEED = 28;
 
 export interface DemoHost {
+  /** The title card before the voice, and the end card after it. Null takes it away. */
+  card(which: 'open' | 'close' | null): void;
+  /** The narration's first word is on its way. */
+  voice(): void;
   /** The flap board on its own over the yard. Null puts the real title screen back. */
   opening(word: string | null): void;
   night(world: World, sign: boolean): void;
@@ -68,7 +72,7 @@ class Night {
 }
 
 export class Demo {
-  t = 0;
+  t: number = CUT.card;
   rolling = false;
   /** The night on screen, once there is one. */
   private drive: ((dt: number) => void) | null = null;
@@ -91,7 +95,8 @@ export class Demo {
     const before = (from: number, to: number) => Math.round((to - from) / T.DT);
     this.night.skipTo(coast - before(CUT.bridge, CUT.coast));
     this.cues = [
-      [0, () => host.opening('')],
+      [CUT.card, () => host.card('open')],
+      [0, () => { host.card(null); host.opening(''); host.voice(); }],
       [3.7, () => host.opening('APPLICATION')],
       [4.7, () => host.opening('HACKATHON')],
       [5.55, () => host.opening('SCHOLARSHIP')],
@@ -111,6 +116,7 @@ export class Demo {
         host.night(this.night.world, false);
         this.drive = (dt) => this.night.drive(dt);
       }],
+      [CUT.outro, () => host.card('close')],
     ];
   }
 
@@ -146,4 +152,16 @@ export class Demo {
       if (idle) w.input.held = false; else this.runBot.update(dt);
     };
   }
+}
+
+export interface Caption { from: number; to: number; text: string }
+/** Each caption stays up until the next one when the gap is short, so the box doesn't blink between sentences. */
+export function captions(srt: string): Caption[] {
+  const sec = (s: string) => { const [h, m, r] = s.trim().replace(',', '.').split(':').map(Number); return h! * 3600 + m! * 60 + r!; };
+  const list = srt.trim().split(/\n\s*\n/).map((block) => {
+    const [, time, ...text] = block.split('\n');
+    const [from, to] = time!.split('-->').map(sec);
+    return { from: from!, to: to!, text: text.join(' ') };
+  });
+  return list.map((c, i) => ({ ...c, to: Math.min(list[i + 1]?.from ?? Infinity, c.to + 0.4) }));
 }

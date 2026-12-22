@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { CUT, Demo, TAPE, type DemoHost } from '../src/demo/demo.js';
+import { captions, CUT, Demo, TAPE, type DemoHost } from '../src/demo/demo.js';
 import * as T from '../src/sim/tuning.js';
 import type { World } from '../src/sim/world.js';
 
@@ -10,6 +10,7 @@ function play() {
   let world: World | null = null;
   const at = (what: string) => log.push([demo.t, what]);
   const host: DemoHost = {
+    card: (c) => at(`card ${c}`), voice: () => at('voice'),
     opening: (w) => at(`opening ${w}`), night: (w) => { world = w; at('night'); }, event: (e) => at(e.type), say: (l) => at(`say ${l}`),
     lamp: (g) => at(`lamp ${g}`), plate: () => { world = null; at('plate'); }, type: () => {}, send: () => at('send'),
   };
@@ -55,4 +56,16 @@ it('lands every beat on its line of narration, the same way every time', () => {
   expect(demo.night.world.stats.sleptMinutes).toBeGreaterThan(75);
   expect(play().log).toEqual(log);
   expect(TAPE.note.line).toContain('scholarship');
+});
+
+it('shows one caption at a time, for as long as its words are spoken', () => {
+  const srt = readFileSync(new URL('../docs/narration.srt', import.meta.url), 'utf8');
+  const list = captions(srt);
+  expect(list).toHaveLength(25);
+  list.forEach((c, i) => {
+    expect(c.to - c.from, c.text).toBeGreaterThan(1.2);
+    expect(c.text.length, c.text).toBeLessThan(64);
+    if (i) expect(c.from).toBeGreaterThanOrEqual(list[i - 1]!.to);
+  });
+  expect(CUT.outro).toBeGreaterThan(list.at(-1)!.to);
 });

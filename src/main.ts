@@ -543,7 +543,7 @@ void document.fonts.load(`800 40px ${FONT}`).then(() => { clearFlapCache(); for 
 
 if (new URLSearchParams(location.search).has('demo')) void startDemo();
 
-/** ?demo=1 plays the video by itself. ?demo=1&voice=1 plays the narration with it. */
+/** ?demo=1 plays the video by itself. &voice=1 plays the narration with it, and &captions=1 shows the words. */
 async function startDemo(): Promise<void> {
   asGuest();
   document.body.classList.add('demo');
@@ -555,13 +555,30 @@ async function startDemo(): Promise<void> {
   opener.hidden = true;
   const strip = document.createElement('canvas');
   opener.append(strip);
-  document.body.append(opener, cover);
+  const card = document.createElement('div');
+  card.id = 'card';
+  card.hidden = true;
+  const name = document.createElement('canvas');
+  card.append(name, Object.assign(document.createElement('p'), { textContent: 'sleep is a move' }), Object.assign(document.createElement('b'), { textContent: 'redeye-gamma.vercel.app' }));
+  document.body.append(opener, card, cover);
+  const asked = new URLSearchParams(location.search);
   const flaps = new Board(strip, calm);
   flaps.onFlip = (n) => sound.flap(n);
-  const { Demo, TAPE } = await import('./demo/demo.js');
+  const big = new Board(name, calm);
+  big.onFlip = (n) => sound.flap(n);
+  const { captions, CUT, Demo, TAPE } = await import('./demo/demo.js');
   Object.assign(recorded, { model: TAPE.model, build: TAPE.build, adapt: TAPE.adapt, note: TAPE.note });
   const box = $<HTMLTextAreaElement>('plate-text');
   const film = new Demo({
+    card(which) {
+      card.hidden = !which;
+      if (!which) return;
+      show(null);
+      card.className = which;
+      big.word('      ');
+      setTimeout(() => big.word('REDEYE'), which === 'open' ? 350 : 60);
+    },
+    voice: () => { if (voice) void voice.play(); },
     opening(word) {
       opener.hidden = word === null;
       if (word === null) { goTitle(); return; }
@@ -588,8 +605,24 @@ async function startDemo(): Promise<void> {
   demo = film;
   tempo = 0.45;
   goTitle();
-  const voice = new URLSearchParams(location.search).has('voice') ? new Audio(new URL('../docs/narration.mp3', import.meta.url).href) : null;
+  const voice = asked.has('voice') ? new Audio(new URL('../docs/narration.mp3', import.meta.url).href) : null;
   if (voice) { voice.preload = 'auto'; sound.level = 0.55; }
+  if (asked.has('captions')) {
+    const words = captions((await import('../docs/narration.srt?raw')).default);
+    const line = document.createElement('p');
+    line.id = 'captions';
+    view.lift = 58;
+    document.body.append(line);
+    const tick = () => {
+      const now = words.find((c) => film.t >= c.from && film.t < c.to);
+      if (line.textContent !== (now?.text ?? '')) line.textContent = now?.text ?? '';
+      line.hidden = !now;
+      // The morning's panel is on the right, so the words move over for it.
+      line.classList.toggle('aside', film.t > CUT.six - 0.3);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }
   let pressed = false;
   // Nothing you touch can spoil a take. R starts over, Escape leaves.
   const guard = (e: Event) => {
@@ -604,9 +637,9 @@ async function startDemo(): Promise<void> {
     pressed = true;
     void sound.start();
     // Unlock the voice inside the click, then hold it for the first frame.
-    if (voice) void voice.play().then(() => { if (!film.rolling) { voice.pause(); voice.currentTime = 0; } }).catch(() => {});
+    if (voice) void voice.play().then(() => { if (film.t < 0) { voice.pause(); voice.currentTime = 0; } }).catch(() => {});
     cover.replaceChildren();
-    setTimeout(() => { film.rolling = true; cover.remove(); if (voice) void voice.play(); }, 1000);
+    setTimeout(() => { film.rolling = true; cover.remove(); }, 1000);
   };
   for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'click'] as const) addEventListener(type, guard, { capture: true });
 }

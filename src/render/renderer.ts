@@ -32,6 +32,8 @@ export class Renderer {
   private vignette!: HTMLCanvasElement;
   private baseTop = 0;
   private shift = 0;
+  /** Raises the picture to leave a strip under the feed for captions. */
+  lift = 0;
   private rx = 340;
   private ground = 0;
   private time = 0;
@@ -256,7 +258,7 @@ export class Renderer {
     this.rx += (rx - this.rx) * (this.frames < 2 ? 1 : Math.min(1, dt * 3));
     const wantShift = o.stage === 'end' && v.h > 900 ? v.h * 0.35 : 0;
     this.shift += (wantShift - this.shift) * Math.min(1, dt * 2.4);
-    v.top = this.baseTop + this.shift;
+    v.top = this.baseTop + this.shift + this.lift;
     v.bottom = v.top + v.h;
     const wantPan = o.stage === 'title' ? (v.h > 900 ? 0 : -120) : Math.min(0, (y - 330) * 0.46);
     this.pan += (wantPan - this.pan) * Math.min(1, dt * 6);
@@ -780,7 +782,7 @@ export class Renderer {
       else if (shown) this.speak(shown, c.text, T.clamp((life - c.t) * 2.5), tall);
     }
     // Falling asleep on your feet: say what's wrong and what fixes it.
-    if (w.fatigue > 0.82 && !w.sleeping) {
+    if (w.fatigue > 0.82 && !w.sleeping && !o.taped) {
       g.globalAlpha = 0.6 + 0.4 * Math.sin(this.time * 5);
       g.textAlign = 'center';
       g.font = font(26, 700);
