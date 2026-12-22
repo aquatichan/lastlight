@@ -124,6 +124,12 @@ describe('fallback director', () => {
     }
   });
 
+  it('finishes what the model leaves ragged', () => {
+    const plan = validatePlan({ ...good, line: 'so i slowed the heavy cars', reel_titles: ['robotics parts that fit in your small bed', 'how to talk to your mom at three in the morning', 'essay fails'] }, 'adapt')!;
+    expect(plan.line).toBe('So I slowed the heavy cars.');
+    for (const t of plan.reel_titles) expect(t).not.toMatch(/ (in|your|the|at|to)$/);
+  });
+
   it('turns a printout into a sentence', () => {
     const say = (because: string) => validatePlan({ ...good, because }, 'adapt')!.because;
     expect(say('sleep: none at all')).toBe('you had no sleep');

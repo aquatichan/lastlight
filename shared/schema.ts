@@ -82,6 +82,19 @@ const int = (v: unknown, lo: number, hi: number, fallback: number): number =>
 export const isSleep = (label: string): boolean =>
   /^(?:(?:GO|GET|GETTING|TRY|NEED|ACTUALLY|CATCH UP|FINALLY)\b ?)*(?:TO |ON |SOME |MORE |ENOUGH |A |FOR )*(?:SLEEP|SLEEPING|BED|BEDTIME|NAP|SHUT EYE)(?: (?:MORE|EARLY|EARLIER|NOW|IN|WELL|SOON|SOME|TIGHT|BETTER|TIME|SCHEDULE|AT .*|BY .*|BEFORE .*|\d.*))?$/i.test(label.trim());
 
+/** "robotics parts that fit in your" was cut off. "robotics parts that fit" wasn't. */
+const undangle = (title: string): string => {
+  let t = title;
+  for (let i = 0; i < 4; i++) t = t.replace(/ (?:the|a|an|in|on|at|of|off|to|for|with|and|or|but|than|your|my|that|is|from|by|you|how|when|one)$/, '');
+  return t;
+};
+
+/** What goes over the loudspeaker is a sentence, even when the model forgets. */
+const announce = (line: string): string => line
+  .replace(/\bi\b(?=\s|'|$)/g, 'I')
+  .replace(/(^|[.!?] )(\p{Ll})/gu, (_, before: string, letter: string) => before + letter.toUpperCase())
+  .replace(/([\p{L}\p{N}])$/u, '$1.');
+
 /** Models like to answer "sleep: 1h15". Said out loud, that's a printout. */
 const spoken = (because: string): string => because.replace(/^(?:because|reason|evidence)\s*[:,]\s*/i, '').replace(/^([a-z][a-z ]{2,24}):\s+(.+)$/i, (_, key: string, value: string) =>
   /^sleep|^slept/i.test(key) ? (/none|zero|^0/i.test(value) ? 'you had no sleep' : `you slept ${value.replace(/^you slept /i, '')}`) : `${key}, ${value}`);
@@ -108,8 +121,8 @@ export function validatePlan(raw: unknown, mode: DispatchRequest['mode']): Night
   // A title cut off mid-phrase looks broken, so use the ones that fit and clip only if there are too few.
   const titles = (Array.isArray(raw.reel_titles) ? raw.reel_titles : []).map((t) => cleanText(t, 200).toLowerCase()).filter((t) => t.length > 2);
   const whole = titles.filter((t) => t.length <= LIMITS.title);
-  const reel_titles = (whole.length >= 3 ? whole : titles.map((t) => clip(t, LIMITS.title))).slice(0, 8);
-  const line = cleanText(raw.line, mode === 'note' ? LIMITS.note : LIMITS.line);
+  const reel_titles = (whole.length >= 3 ? whole : titles.map((t) => (t.length > LIMITS.title ? undangle(clip(t, LIMITS.title)) : t))).slice(0, 8);
+  const line = announce(cleanText(raw.line, mode === 'note' ? LIMITS.note : LIMITS.line));
   const because = spoken(cleanText(raw.because, LIMITS.because));
   if (!line || !because) return null;
   if (mode !== 'note' && (trains.length < 5 || reel_titles.length < 2)) return null;
