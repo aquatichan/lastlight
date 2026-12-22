@@ -46,6 +46,15 @@ describe('api/dispatch', () => {
     expect(validatePlan(await res.json(), 'adapt')).not.toBeNull();
   });
 
+  it('tells Gemini about the night in words, with no field names to repeat', async () => {
+    const f = gemini(JSON.stringify(good));
+    vi.stubGlobal('fetch', f);
+    await post({ mode: 'adapt', stats });
+    const sent = String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body);
+    expect(sent).toContain('Sleep: 1h15');
+    expect(sent).not.toMatch(/sleptMinutes|letGo|reelFalls|byKind/);
+  });
+
   it('retries when Gemini is busy, but not when it says no', async () => {
     const replies = [503, 503, 200];
     const f = vi.fn(async () => { const status = replies.shift()!; return status === 200 ? gemini(JSON.stringify(good))() : new Response('', { status }); });
