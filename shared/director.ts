@@ -1,4 +1,4 @@
-import { cleanLabel, clip, LIMITS, type DispatchRequest, type Kind, type NightPlan, type NightStats, type TrainSpec } from './schema.js';
+import { cleanLabel, clip, isSleep, LIMITS, type DispatchRequest, type Kind, type NightPlan, type NightStats, type TrainSpec } from './schema.js';
 import { hashString, makeRng, pick, shuffle } from './rng.js';
 
 /** The fallback Dispatcher: plain rules, same schema, no network. */
@@ -44,9 +44,12 @@ export function tonightPlan(seed: number): NightPlan {
   };
 }
 
-const FILLER = /^(?:and|also|then|plus|i|i'm|im|i've|we|have|has|need|got|gotta|should|must|want|to|do|my|the|a|an|finish|some|still|really|probably|working|on|about|worry|worried|there's|is|are|due|for)\s+/i;
+const FILLER = /^(?:and|also|then|plus|but|so|i|i'm|im|i've|ive|we|have|has|had|need|needs|got|gotta|gonna|going|should|must|want|to|do|my|the|a|an|finish|some|still|really|very|super|kinda|probably|working|behind|stressed|late|on|of|about|worry|worried|there's|is|are|due|for|w\/|lot|lots|ton|tons|bunch|trying|supposed)\s+/i;
 const TRAILER = /\s+(?:due|by|on|at|before|for|is|are|that|which|because|and|to|the|my|a|in|this|next)$/i;
-const WHEN = /\b(?:due\s+)?(?:by\s+|on\s+|at\s+|this\s+|next\s+)?(?:tonight|tomorrow|today|midnight|asap|(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend|week|month|\d{1,2}(?::\d{2})?\s?(?:am|pm)|11:59)\b/gi;
+/** "My mom wants me to clean my room": the job is what comes after. */
+const HEARSAY = /^.*\b(?:wants? me to|told me to|asked me to|needs? me to|have to|has to|supposed to|forgot to|need to|trying to)\s+/i;
+const VAGUE = /^(?:everything|idk|i don'?t know|don'?t know|dunno|stuff|things|too much|so much|nothing|a lot|lots?|life|help|test|hi|hello|hey|asdf\w*|no idea|not sure|none)$/i;
+const WHEN = /\b(?:due\s+)?(?:by\s+|on\s+|at\s+|this\s+|next\s+|before\s+)?(?:tonight|tomorrow|today|midnight|asap|(?:mon|tues|wednes|thurs|fri|satur|sun)day|weekend|week|month|\d{1,2}(?::\d{2})?\s?(?:am|pm)|11:59)\b/gi;
 const HOT = /tonight|today|midnight|11:59|asap|overdue|late|now|\d\s?(?:am|pm)|tomorrow|morning/i;
 const WARM = /week|(?:mon|tues|wednes|thurs|fri|satur|sun)day|soon/i;
 const BIG = /application|\bapps?\b|college|scholar|thesis|project|exam|final|midterm|essay|paper|report|taxes|move|moving|wedding|launch|research|presentation|visa|portfolio/i;
@@ -54,16 +57,18 @@ const SMALL = /\bcall\b|email|text|call|reply|form|dishes|laundry|book|pay|bill|
 const HEAVY = /application|college|scholar|thesis|exam|final|rent|job|interview|visa|taxes|mom|dad|doctor|health|kid|launch|wedding/i;
 const CRISIS = /suicid|kill myself|end my life|want to die|self.?harm|hurt myself/i;
 
-const STEPS: Record<Kind, readonly string[]> = {
-  quick: [],
-  local: ['START', 'FINISH'],
-  long: ['OUTLINE', 'DRAFT', 'SUBMIT'],
-};
-/** "FINISH LAUNDRY" works, "DRAFT CALL MOM" doesn't. */
-const STARTS_WITH_VERB = /^(?:call|text|email|send|reply|buy|pay|book|sign|clean|cook|study|write|read|fix|go|do|make|get|pick|return|apply|move|find|learn|practice|submit|start|finish|build|plan|prep|wash|take|ask|tell|meet|see|sleep)\b/i;
+/** What the work inside a thing is called, when it has a name. */
+const STEPS: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/ESSAY|PAPER|REPORT|THESIS|STATEMENT/, ['OUTLINE', 'DRAFT']],
+  [/EXAM|FINAL|MIDTERM|QUIZ|TEST|\bSAT\b|\bACT\b/, ['REVIEW', 'PRACTICE']],
+  [/\bAPPS?\b|APPLICATION|SCHOLARSHIP|FAFSA/, ['CHECK', 'SUBMIT']],
+  [/\bHW\b|HOMEWORK|PSET|PROBLEM SET|\bLAB\b/, ['START', 'FINISH']],
+  [/HACKATHON|PROJECT|GAME|DEMO|BUILD|ROBOT/, ['FIX', 'SHIP']],
+];
 const EVERYONE: readonly TrainSpec[] = [
   t('UNREAD EMAIL', 'quick', 2, 1), t('GROUP CHAT', 'quick', 3, 1), t('CALL HOME', 'quick', 1, 4),
   t('LAUNDRY', 'local', 1, 1), t('THAT ONE FORM', 'quick', 3, 2), t('SIDE PROJECT', 'long', 1, 3), t('INBOX ZERO', 'local', 1, 1),
+  t('DISHES', 'quick', 1, 1), t('THANK YOU NOTE', 'quick', 1, 3), t('OLD DRAFT', 'local', 1, 2), t('BACK UP LAPTOP', 'quick', 2, 2),
 ];
 
 const crisisPlan = (): NightPlan => ({
@@ -73,44 +78,73 @@ const crisisPlan = (): NightPlan => ({
   because: 'what you wrote matters more than a score',
 });
 
-export function parsePlate(plate: string): TrainSpec[] {
-  const out: TrainSpec[] = [];
+interface Item { spec: TrainSpec; when: string }
+
+function readPlate(plate: string): Item[] {
+  const out: Item[] = [];
   const seen = new Set<string>();
-  for (const chunk of plate.split(/[,;\n]+|\.\s+|\s+(?:and|plus|then|also)\s+/i)) {
-    let core = chunk.replace(WHEN, ' ').replace(/\s+/g, ' ').trim();
-    for (let i = 0; i < 8 && FILLER.test(core); i++) core = core.replace(FILLER, '');
+  const text = plate.replace(/[\u2018\u2019]/g, "'")
+    .replace(/\b(Dr|Mr|Mrs|Ms|Prof|St)\./gi, '$1')
+    .replace(/\b([A-Z])\.(?=[A-Z]\b)/g, '$1').replace(/\b([A-Z]{2,})\.(?=\s)/g, '$1');
+  const chunks = text.split(/[,;\n\u2022\u3001\uff0c]+|\.\s*(?=\p{L})|(?:^|\s)\d{1,2}[.)]\s+|\s+(?:and|plus|then|also|but)\s+|\s+&\s+|(?<=\p{L}{3})\/(?=\p{L}{3})/iu);
+  for (const chunk of chunks) {
+    const when = chunk.match(WHEN)?.[0].replace(/^due\s+/i, '').trim().toLowerCase() ?? '';
+    let core = chunk.replace(WHEN, ' ').replace(/^\s*(?:\d{1,2}[.)]|[\s\-*\u2013\u2014]+)\s*/, '').replace(/\s+/g, ' ').trim().replace(HEARSAY, '');
+    for (let i = 0; i < 10 && FILLER.test(core); i++) core = core.replace(FILLER, '');
     for (let i = 0; i < 4 && TRAILER.test(core); i++) core = core.replace(TRAILER, '');
+    core = core.replace(/\b(?:my|the|an?)\s+/gi, '').trim();
     const label = cleanLabel(core);
-    if (label.length < 2 || seen.has(label)) continue;
+    if (label.length < 2 || seen.has(label) || VAGUE.test(core) || isSleep(label)) continue;
     seen.add(label);
     const kind: Kind = BIG.test(chunk) ? 'long' : SMALL.test(chunk) ? 'quick' : 'local';
-    out.push(t(label, kind, HOT.test(chunk) ? 3 : WARM.test(chunk) ? 2 : 1, HEAVY.test(chunk) ? 5 : kind === 'long' ? 4 : kind === 'quick' ? 2 : 3));
+    const urgency = HOT.test(chunk) ? 3 : WARM.test(chunk) ? 2 : /\bdue\b/i.test(chunk) ? 3 : 1;
+    out.push({ spec: t(label, kind, urgency, HEAVY.test(chunk) ? 5 : kind === 'long' ? 4 : kind === 'quick' ? 2 : 3), when });
     if (out.length >= 8) break;
   }
   return out;
+}
+export const parsePlate = (plate: string): TrainSpec[] => readPlate(plate).map((i) => i.spec);
+
+/** What it noticed, and the words it noticed it in. */
+function remark(items: Item[], wantsSleep: boolean): Pick<NightPlan, 'line' | 'because'> {
+  const n = items.length;
+  if (wantsSleep) return { line: 'You put sleep on the list. That one is the blue train, and it comes for you.', because: 'you wrote sleep next to everything else' };
+  if (n === 0) return { line: "No names on this one, so I've sent the trains everybody gets.", because: "you didn't name anything, which is an answer too" };
+  const top = (list: Item[]) => list.reduce((a, b) => (b.spec.stake > a.spec.stake ? b : a));
+  const hot = items.filter((i) => i.spec.urgency === 3);
+  if (hot.length) {
+    const h = top(hot);
+    const said = h.when ? `you wrote "${h.when}" next to ${h.spec.label.toLowerCase()}` : `you said ${h.spec.label.toLowerCase()} is due`;
+    return { line: hot.length === n && n > 1 ? `All ${n} say tonight. They can't all be right.` : n === 1 ? `${h.spec.label}, and nothing else on the board matters as much.` : `${h.spec.label} can't wait for long. The rest can.`, because: said };
+  }
+  const small = items.find((i) => i.spec.kind === 'quick' && i.spec.stake === 5);
+  if (small && n > 1) return { line: `${small.spec.label} is the shortest train here and worth the most.`, because: `you put ${small.spec.label.toLowerCase()} on the same list as ${items.find((i) => i !== small)!.spec.label.toLowerCase()}` };
+  if (n >= 6) return { line: `${n} things and one night. Lose two before you start.`, because: `you listed ${n} things and only one of you` };
+  return { line: 'Nothing here is due tonight. It only feels that way.', because: n === 1 ? `you gave ${items[0]!.spec.label.toLowerCase()} no date` : `you gave none of your ${n} things a date` };
 }
 
 function buildPlan(plate: string): NightPlan {
   if (CRISIS.test(plate)) return crisisPlan();
   const rng = makeRng(hashString(plate.toLowerCase()));
-  const own = parsePlate(plate);
+  const items = readPlate(plate);
+  const own = items.map((i) => i.spec);
   const trains = [...own];
   const add = (s: TrainSpec) => { if (trains.length < 14 && !trains.some((o) => o.label === s.label)) trains.push(s); };
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     for (const s of own) {
-      if (!STEPS[s.kind][i] || STARTS_WITH_VERB.test(s.label)) continue;
-      const label = `${STEPS[s.kind][i]!} ${s.label}`;
-      if (label.length <= LIMITS.label) add({ ...s, label, urgency: Math.min(3, s.urgency + (i === 2 ? 1 : 0)), stake: Math.max(1, s.stake - 1) });
+      const step = STEPS.find(([what]) => what.test(s.label))?.[1][i];
+      const label = `${step} ${s.label}`;
+      if (step && !s.label.startsWith(step) && label.length <= LIMITS.label) add({ ...s, label, kind: i ? s.kind : 'local', stake: Math.max(1, s.stake - 1) });
     }
   }
-  for (const s of shuffle(rng, EVERYONE)) if (trains.length < 10) add(s);
+  const calls = own.some((s) => /CALL|MOM|DAD/.test(s.label));
+  for (const s of shuffle(rng, EVERYONE)) if (trains.length < 11 && !(calls && s.label === 'CALL HOME')) add(s);
   const lead = own[0]?.label.toLowerCase() ?? 'everything';
-  const due = own.filter((s) => s.urgency === 3).length;
+  const wantsSleep = plate.split(/[,;\n]+|\band\b/i).some((c) => isSleep(c.trim()));
   return {
     trains,
     reel_titles: [clip(`${lead} but make it cute`, LIMITS.title), clip(`i did ${lead} in a day`, LIMITS.title), ...shuffle(rng, REELS).slice(0, 5)],
-    line: due > 0 ? `${due} of these can't wait for morning. The rest can.` : `Nothing here is due tonight. It only feels that way.`,
-    because: `you listed ${own.length} ${own.length === 1 ? 'thing' : 'things'}, ${due} due by tomorrow`,
+    ...remark(items, wantsSleep),
   };
 }
 
@@ -128,23 +162,23 @@ function adaptPlan(s: NightStats, plate?: string): NightPlan {
   let because: string;
   if (s.reelSeconds >= 6) {
     line = 'The feed knows your name now. It will ask for you again.';
-    because = `${Math.round(s.reelSeconds)} seconds on the Reel train`;
+    because = `you gave the Reel train ${Math.round(s.reelSeconds)} seconds`;
     reel_titles = ['you were just here', 'picked for you', 'the last one, we promise', ...reel_titles.slice(0, 4)];
   } else if (s.byKind.long.abandoned >= 1) {
     line = 'You keep stepping off the long ones. I cut them shorter.';
-    because = `left ${plural(s.byKind.long.abandoned, 'long train')} before the engine`;
+    because = `you left ${plural(s.byKind.long.abandoned, 'long train')} before the engine`;
     trains = trains.map((x) => (x.kind === 'long' ? { ...x, kind: 'local' } : x));
   } else if (s.sleptMinutes === 0) {
     line = "You haven't closed your eyes since midnight. Nothing out here is easier tired.";
-    because = 'zero minutes slept by 4am';
+    because = 'you were still awake after 1 AM';
     trains = trains.map((x) => ({ ...x, urgency: Math.max(1, x.urgency - 1) }));
   } else if (s.trips >= 3) {
     line = 'Every ping got a piece of you. Fewer, bigger trains now.';
-    because = `${plural(s.trips, 'notification')} tripped you`;
+    because = `you tripped on ${plural(s.trips, 'notification')}`;
     trains.sort((a, b) => b.stake - a.stake);
   } else {
     line = 'You can handle more than I thought. Last stretch, no slack.';
-    because = `${s.shipped.length} shipped with ${plural(s.trips, 'stumble')}`;
+    because = `you shipped ${s.byKind.quick.shipped + s.byKind.local.shipped + s.byKind.long.shipped} with ${plural(s.trips, 'stumble')}`;
     trains = trains.map((x) => ({ ...x, urgency: Math.min(3, x.urgency + 1) }));
   }
   while (trains.length < 6) trains.push(TONIGHT[trains.length]!);
@@ -158,12 +192,12 @@ function notePlan(s: NightStats, plate?: string): NightPlan {
   const kept = s.chosen.at(-1);
   let line: string;
   if (plate && CRISIS.test(plate)) line = 'You made it to morning. Please tell someone how the night was. In the US, 988 answers calls and texts.';
-  else if (s.sleptMinutes === 0) line = `You caught ${s.shipped.length} and slept through none of it. Tomorrow has to be done by the same person, on nothing.`;
-  else if (kept) line = `You picked ${kept}, slept ${slept}, and it was still there. ${s.letGo} others left, and it's morning anyway.`;
-  else line = `${s.shipped.length} shipped, ${slept} slept. The rest left without you and the sun came up.`;
-  const because = s.reelSeconds >= 8 ? `the feed held you for ${Math.round(s.reelSeconds)} seconds`
-    : s.sleptMinutes > 0 ? `chose ${plural(s.chosen.length, 'train')} and slept beside ${s.chosen.length === 1 ? 'it' : 'them'}`
-    : `awake from 11:48 to 6:00`;
+  else if (s.sleptMinutes === 0) line = 'You ran the whole night and slept through none of it. Tomorrow has to be done by the same person, on nothing.';
+  else if (kept) line = `You picked ${kept}, slept ${slept}, and it was still there. ${s.letGo ? 'Some of the others left' : 'Nothing else needed you awake'}, and it's morning anyway.`;
+  else line = `You slept ${slept}. The rest left without you and the sun came up.`;
+  const because = s.reelSeconds >= 8 ? `you gave the feed ${Math.round(s.reelSeconds)} seconds`
+    : s.sleptMinutes > 0 ? `you chose ${plural(s.chosen.length, 'train')} and slept beside ${s.chosen.length === 1 ? 'it' : 'them'}`
+    : `you were awake from 11:48 to 6:00`;
   return { trains: [], reel_titles: [], line: clip(line, LIMITS.note), because };
 }
 

@@ -16,7 +16,7 @@ export async function dispatch(req: DispatchRequest): Promise<Dispatch> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(req),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(11000),
     });
     if (!res.ok) throw new Error(`http_${res.status}`);
     const plan = validatePlan(await res.json(), req.mode);
@@ -28,6 +28,20 @@ export async function dispatch(req: DispatchRequest): Promise<Dispatch> {
   }
   console.info(`[dispatcher] ${req.mode}: ${out.live ? 'GEMINI' : 'fallback'} (${out.reason}) in ${Math.round(performance.now() - started)}ms`);
   return out;
+}
+
+/** No point asking again when the answer can't change. */
+const FINAL = /^(static_host|no_key|http_4|upstream_40)/;
+
+/** Keeps asking until Gemini answers or the time is up. Each try is a playable plan either way. */
+export async function dispatchWithin(req: DispatchRequest, ms: number): Promise<Dispatch> {
+  const end = performance.now() + ms;
+  for (;;) {
+    const d = await dispatch(req);
+    const wait = /429|rate_limited/.test(d.reason) ? 4000 : 350;
+    if (d.live || FINAL.test(d.reason) || performance.now() + wait > end) return d;
+    await new Promise((r) => setTimeout(r, wait));
+  }
 }
 
 export async function dispatcherIsLive(): Promise<boolean> {

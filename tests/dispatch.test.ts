@@ -51,7 +51,7 @@ describe('api/dispatch', () => {
     vi.stubGlobal('fetch', f);
     await post({ mode: 'adapt', stats });
     const sent = String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body);
-    expect(sent).toContain('Sleep: 1h15');
+    expect(sent).toContain('They slept 1h15.');
     expect(sent).not.toMatch(/sleptMinutes|letGo|reelFalls|byKind/);
   });
 
@@ -104,6 +104,32 @@ describe('fallback director', () => {
     const got = parsePlate("I have to finish my history essay due tomorrow, call mom, and my UIUC application by friday");
     expect(got.map((t) => t.label)).toEqual(['HISTORY ESSAY', 'CALL MOM', 'UIUC APPLICATION']);
     expect(got.map((t) => t.urgency)).toEqual([3, 1, 2]);
+  });
+
+  it('copes with the ways people really write lists', () => {
+    const labels = (p: string) => parsePlate(p).map((t) => t.label);
+    expect(labels('- common app\n- FAFSA\n* robotics build')).toEqual(['COMMON APP', 'FAFSA', 'ROBOTICS BUILD']);
+    expect(labels('1. essay 2. chem lab 3. dishes')).toEqual(['ESSAY', 'CHEM LAB', 'DISHES']);
+    expect(labels('1) essay\n2) chem lab')).toEqual(['ESSAY', 'CHEM LAB']);
+    expect(labels('reply to Dr. Smith, U.S. history paper')).toEqual(['REPLY TO DR SMITH', 'US HISTORY PAPER'].map((l) => (l.length > LIMITS.label ? 'REPLY DR SMITH' : l)));
+    expect(labels('my mom wants me to clean my room but i have a hackathon')).toEqual(['CLEAN ROOM', 'HACKATHON']);
+    expect(labels("i'm so behind on physics, then study for the SAT")).toEqual(['PHYSICS', 'STUDY FOR SAT']);
+    expect(labels('essay/lab/dishes')).toEqual(['ESSAY', 'LAB', 'DISHES']);
+    expect(labels('sleep more, go to sleep early, essay')).toEqual(['ESSAY']);
+    expect(labels('sleep study project')).toEqual(['SLEEP STUDY']);
+    for (const p of ['idk', 'everything', 'sleep', '!!!', '数学作业', 'x'.repeat(280)]) {
+      const plan = fallbackPlan({ mode: 'build', plate: p });
+      expect(validatePlan(plan, 'build')).toEqual(plan);
+      expect(plan.trains.length).toBeGreaterThan(8);
+    }
+  });
+
+  it('turns a printout into a sentence', () => {
+    const say = (because: string) => validatePlan({ ...good, because }, 'adapt')!.because;
+    expect(say('sleep: none at all')).toBe('you had no sleep');
+    expect(say('sleep: 1h15')).toBe('you slept 1h15');
+    expect(say('left halfway: history essay')).toBe('left halfway, history essay');
+    expect(say('you left the essay halfway')).toBe('you left the essay halfway');
   });
 
   it('answers every request with a plan that passes the same validation as Gemini', () => {
