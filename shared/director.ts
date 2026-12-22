@@ -50,15 +50,17 @@ const WHEN = /\b(?:due\s+)?(?:by\s+|on\s+|at\s+|this\s+|next\s+)?(?:tonight|tomo
 const HOT = /tonight|today|midnight|11:59|asap|overdue|late|now|\d\s?(?:am|pm)|tomorrow|morning/i;
 const WARM = /week|(?:mon|tues|wednes|thurs|fri|satur|sun)day|soon/i;
 const BIG = /application|\bapps?\b|college|scholar|thesis|project|exam|final|midterm|essay|paper|report|taxes|move|moving|wedding|launch|research|presentation|visa|portfolio/i;
-const SMALL = /email|text|call|reply|form|dishes|laundry|book|pay|bill|sign|rsvp|message|send|buy|groceries|trash/i;
+const SMALL = /\bcall\b|email|text|call|reply|form|dishes|laundry|book|pay|bill|sign|rsvp|message|send|buy|groceries|trash/i;
 const HEAVY = /application|college|scholar|thesis|exam|final|rent|job|interview|visa|taxes|mom|dad|doctor|health|kid|launch|wedding/i;
 const CRISIS = /suicid|kill myself|end my life|want to die|self.?harm|hurt myself/i;
 
 const STEPS: Record<Kind, readonly string[]> = {
-  quick: ['REPLY TO', 'SEND', 'CHECK'],
-  local: ['START', 'REDO', 'FINISH'],
-  long: ['PLAN', 'DRAFT', 'SUBMIT'],
+  quick: [],
+  local: ['START', 'FINISH'],
+  long: ['OUTLINE', 'DRAFT', 'SUBMIT'],
 };
+/** "FINISH LAUNDRY" works, "DRAFT CALL MOM" doesn't. */
+const STARTS_WITH_VERB = /^(?:call|text|email|send|reply|buy|pay|book|sign|clean|cook|study|write|read|fix|go|do|make|get|pick|return|apply|move|find|learn|practice|submit|start|finish|build|plan|prep|wash|take|ask|tell|meet|see|sleep)\b/i;
 const EVERYONE: readonly TrainSpec[] = [
   t('UNREAD EMAIL', 'quick', 2, 1), t('GROUP CHAT', 'quick', 3, 1), t('CALL HOME', 'quick', 1, 4),
   t('LAUNDRY', 'local', 1, 1), t('THAT ONE FORM', 'quick', 3, 2), t('SIDE PROJECT', 'long', 1, 3), t('INBOX ZERO', 'local', 1, 1),
@@ -96,11 +98,12 @@ function buildPlan(plate: string): NightPlan {
   const add = (s: TrainSpec) => { if (trains.length < 14 && !trains.some((o) => o.label === s.label)) trains.push(s); };
   for (let i = 0; i < 3; i++) {
     for (const s of own) {
+      if (!STEPS[s.kind][i] || STARTS_WITH_VERB.test(s.label)) continue;
       const label = `${STEPS[s.kind][i]!} ${s.label}`;
       if (label.length <= LIMITS.label) add({ ...s, label, urgency: Math.min(3, s.urgency + (i === 2 ? 1 : 0)), stake: Math.max(1, s.stake - 1) });
     }
   }
-  for (const s of shuffle(rng, EVERYONE)) if (trains.length < 12) add(s);
+  for (const s of shuffle(rng, EVERYONE)) if (trains.length < 10) add(s);
   const lead = own[0]?.label.toLowerCase() ?? 'everything';
   const due = own.filter((s) => s.urgency === 3).length;
   return {

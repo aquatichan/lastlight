@@ -89,6 +89,7 @@ export class World {
   private grace = 0;
   private spawned = 0;
   private leaping = false;
+  private lastTrain: Train | null | undefined = undefined;
 
   constructor(plan: NightPlan, seed: number) {
     this.rng = makeRng(seed);
@@ -111,6 +112,14 @@ export class World {
   get sleeping(): boolean { return this.sleepT >= 0; }
   get rest(): number { return T.restMultiplier(this.stats.sleptMinutes); }
   get finalScore(): number { return Math.round((this.score * this.rest) / 10) * 10; }
+
+  /** Swap in a better plan for the rest of the night, used when Gemini answers after boarding. */
+  setNight(plan: NightPlan): void {
+    this.queue = [...plan.trains];
+    this.pool = [...plan.trains];
+    if (plan.reel_titles.length) this.reelTitles = plan.reel_titles;
+    this.becauses[0] = plan.because;
+  }
 
   /** The adapted last act. Safe to call at any time; it takes effect when the coast begins. */
   setFinalAct(plan: NightPlan): void { this.finalAct = plan; if (this.act === 2) this.applyFinalAct(); }
@@ -187,6 +196,7 @@ export class World {
         const specs = this.queue.splice(0, 3).sort((a, b) => a.stake - b.stake);
         const sleeper = this.addTrain(1, { label: 'SLEEPER', kind: 'long', urgency: 1, stake: 0 }, tail, 'sleeper');
         specs.forEach((spec, i) => { sleeper.cars[i + 1]!.hatch = { spec }; });
+        this.clearAbove(tail);
         this.events.push({ type: 'sleeperNear' });
       } else {
         this.addTrain(1, this.take(1), tail);
@@ -196,6 +206,15 @@ export class World {
       const lull = this.rng() < 0.22 ? 480 : 0;
       this.addTrain(0, this.take(0), this.frontier[0] + (170 + this.rng() * 90 + lull) * pace);
     }
+  }
+
+  /** The choice to sleep gets the stage to itself: nothing runs above a Sleeper unless it was already in view. */
+  private clearAbove(tail: number): void {
+    const unseen = (t: Train) => t.track === 0 && t.cars[0]!.x > Math.max(1250, tail - 250);
+    for (const t of this.trains) if (unseen(t)) this.queue.push(t.spec);
+    this.trains = this.trains.filter((t) => !unseen(t));
+    const above = this.trains.findLast((t) => t.track === 0)?.cars.at(-1);
+    this.frontier[0] = Math.max(above ? above.x + above.w : 0, this.frontier[1] - 260);
   }
 
   /* ---------- stepping ---------- */
@@ -227,9 +246,10 @@ export class World {
     if (this.minute >= T.NIGHT_MIN) {
       this.minute = T.NIGHT_MIN - 0.01;
       this.grace += dt;
-      // The last train always lets you finish.
-      const riding = this.on && this.on.kind !== 'sleeper' && !this.on.shipped;
-      if (!riding || this.grace > 7) this.finish();
+      // The last train always lets you finish. Then you land somewhere, and it's morning.
+      if (this.lastTrain === undefined) this.lastTrain = this.on && this.on.kind !== 'sleeper' ? this.on : null;
+      const riding = this.lastTrain !== null && this.on === this.lastTrain;
+      if ((this.grounded && !riding && this.tripT === 0) || this.grace > 8) this.finish();
     }
   }
 
