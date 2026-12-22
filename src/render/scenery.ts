@@ -7,7 +7,7 @@ export interface View { w: number; h: number; top: number; bottom: number }
 
 export const HORIZON = 408;
 const TILE = 1800;
-const BRIDGE_LIFT = 128;
+const BRIDGE_LIFT = 186;
 const COAST_LIFT = 104;
 
 interface Layer { img: HTMLCanvasElement; y: number; h: number; speed: number; lift: number }
@@ -361,7 +361,6 @@ export class Scenery {
       g.fillRect(0, HORIZON + 1 - pan * 0.1, v.w, 1.4);
       this.boats(g, v, dist, time);
       g.restore();
-      this.bridge(g, v, dist, pan);
     } else {
       g.save();
       g.translate(0, -COAST_LIFT);
@@ -448,56 +447,6 @@ export class Scenery {
       for (let k = 0; k < 5; k++) g.fillRect(x + 28 + Math.sin(time * 3 + k * 2) * 2.4, y + 12 + k * 5, 5, 1.6);
       g.globalAlpha = 1;
     }
-  }
-
-  private bridge(g: G, v: View, dist: number, pan: number): void {
-    const span = 1240;
-    const off = -((dist * 0.62) % span);
-    const deck = 402 - pan * 0.75;
-    const top = -36 - pan * 0.7;
-    const body = '#0C1230';
-    const rim = '#36457F';
-    for (let x = off - span; x < v.w + span; x += span) {
-      const sagY = deck - 34;
-      const cable = (t: number) => top + 26 + (sagY - top - 26) * (1 - (2 * t - 1) ** 2);
-      g.strokeStyle = rim;
-      g.lineWidth = 1.2;
-      g.globalAlpha = 0.65;
-      g.beginPath();
-      for (let k = 1; k < 26; k++) { const t = k / 26; g.moveTo(x + t * span, cable(t)); g.lineTo(x + t * span, deck); }
-      g.stroke();
-      g.globalAlpha = 1;
-      for (const [w, col, dy] of [[7, body, 0], [1.6, rim, -3]] as const) {
-        g.strokeStyle = col;
-        g.lineWidth = w;
-        g.beginPath();
-        for (let k = 0; k <= 30; k++) g.lineTo(x + (k / 30) * span, cable(k / 30) + dy);
-        g.stroke();
-      }
-      // tower
-      for (const dx of [-36, 18]) {
-        g.fillStyle = body;
-        g.fillRect(x + dx, top, 18, v.bottom - top);
-        g.fillStyle = rim;
-        g.fillRect(x + dx, top, 1.8, v.bottom - top);
-      }
-      g.fillStyle = body;
-      for (const y of [top + 8, top + 118, top + 238]) g.fillRect(x - 30, y, 60, 16);
-      g.strokeStyle = body;
-      g.lineWidth = 6;
-      g.beginPath();
-      for (const y of [top + 24, top + 134]) { g.moveTo(x - 20, y); g.lineTo(x + 20, y + 94); g.moveTo(x + 20, y); g.lineTo(x - 20, y + 94); }
-      g.stroke();
-      g.fillStyle = C.paper;
-      g.fillRect(x - 2, top - 8, 4, 8);
-      g.globalAlpha = 0.35;
-      g.drawImage(this.glow, x - 26, top - 32, 52, 52);
-      g.globalAlpha = 1;
-    }
-    g.fillStyle = body;
-    g.fillRect(0, deck, v.w, 13);
-    g.fillStyle = rim;
-    g.fillRect(0, deck, v.w, 1.6);
   }
 
   private sun(g: G, v: View, minute: number): void {

@@ -6,6 +6,7 @@ import { Scenery, skyAt, type View } from './scenery.js';
 import { TrainArt, type TrainFrame } from './trains.js';
 import { Runner, type Pose } from './runner.js';
 import { Fx } from './fx.js';
+import { bridgeBack, bridgeFront } from './bridge.js';
 
 export type Stage = 'title' | 'play' | 'end';
 export const PLACES = ['ROOFTOP LINE', 'HIGH BRIDGE', 'LAST COAST'] as const;
@@ -220,8 +221,10 @@ export class Renderer {
     v.bottom = v.top + v.h;
     const wantPan = o.stage === 'title' ? (v.h > 900 ? 0 : -120) : Math.min(0, (y - 330) * 0.46);
     this.pan += (wantPan - this.pan) * Math.min(1, dt * 6);
-    const wantZoom = this.calm || !w.launched ? 1 : 0.93;
-    this.zoom += (wantZoom - this.zoom) * Math.min(1, dt * 5);
+    // The bridge opens the view up: you should feel how high the crossing is.
+    const base = this.act === 1 && o.stage === 'play' && v.h < 900 ? 0.94 : 1;
+    const wantZoom = this.calm || !w.launched ? base : base * 0.93;
+    this.zoom += (wantZoom - this.zoom) * Math.min(1, dt * (w.launched ? 5 : 3));
     const pose = this.pose(w);
     this.runner.update(dt * Math.max(0.35, flow), this.rx, y, w.ended ? 300 : 900 + w.runSpeed * w.pace, w.grounded ? 0 : w.vy, this.time, pose);
     this.fx.update(dt * Math.max(0.5, flow), w.ended ? 60 : w.runSpeed * w.pace);
@@ -306,11 +309,8 @@ export class Renderer {
     const gap = 46;
     for (let x = -((this.ground * 1.02) % gap) - 60; x < right + 120; x += gap) g.fillRect(x, y + 3, 22, 3);
     if (act === 1) {
-      g.strokeStyle = '#0A1030';
-      g.lineWidth = 5;
-      g.beginPath();
-      for (let x = -((this.ground * 1.02) % 120) - 120; x < right + 120; x += 120) { g.moveTo(x, y + 13); g.lineTo(x + 30, y + 26); g.lineTo(x + 60, y + 13); }
-      g.stroke();
+      g.fillStyle = 'rgba(84,104,180,.5)';
+      g.fillRect(-120, y + 11, right + 240, 1.6);
     }
   }
 
@@ -347,7 +347,21 @@ export class Renderer {
     const mine = w.on;
     const frame = (t: Train): TrainFrame => (w.ended && t !== mine ? { ...f, rx: f.rx + drift } : f);
 
-    this.masts(right, act);
+    // Where the bridge is on screen; during a crossing, the tunnel mouth is its edge.
+    const edge = this.gate ? this.rx + (this.gate.x - this.rx) / this.zoom : 0;
+    const span: [number, number] | null = !this.gate ? (this.act === 1 ? [-200, right + 200] : null)
+      : this.gate.to === 1 ? [edge, right + 200] : this.gate.from === 1 ? [-200, edge] : null;
+    const low0 = this.view.bottom / this.zoom + 200;
+    const only = (x0: number, x1: number, draw: () => void) => {
+      if (x1 <= x0) return;
+      g.save(); g.beginPath(); g.rect(x0, -1400, x1 - x0, 3200); g.clip(); draw(); g.restore();
+    };
+    if (!span) this.masts(right, act);
+    else {
+      if (span[0] > -200) only(-200, span[0], () => this.masts(right, 0));
+      if (span[1] < right + 200) only(span[1], right + 200, () => this.masts(right, 2));
+      only(span[0], span[1], () => bridgeBack(g, this.ground, right, low0, this.glow));
+    }
     for (const track of [0, 1] as const) {
       const roof = T.ROOF[track];
       const bed = roof + 113;
@@ -360,8 +374,9 @@ export class Renderer {
     const roof = T.ROOF[2];
     const bottom = this.view.bottom / this.zoom + 80;
     g.fillStyle = '#080A1C';
-    g.fillRect(-120, roof + 104, right + 240, bottom - roof);
-    this.bed(roof + 113, right, 0);
+    if (!span) g.fillRect(-120, roof + 104, right + 240, bottom - roof);
+    else { g.fillRect(-200, roof + 104, span[0] + 200, bottom - roof); g.fillRect(span[1], roof + 104, right + 200 - span[1], bottom - roof); }
+    this.bed(roof + 113, right, act);
     // Wet ballast: the feed's glow is always on the ground beneath you.
     const [, , low] = skyAt(w.minute);
     const wet = g.createLinearGradient(0, roof + 116, 0, roof + 300);
@@ -395,6 +410,7 @@ export class Renderer {
       g.beginPath(); g.ellipse(this.rx, under + 1, 20, 3.4, 0, 0, 7); g.fill();
     }
     if (!w.sleeping || w.sleepT > T.WAKE_AT) this.runner.draw(g, this.rx, y, pose, w.odo / 33, o.scarf, this.glow, w.ended ? 0.15 : 0.32);
+    if (span) only(span[0], span[1], () => bridgeFront(g, this.ground, right, low0));
     if (o.touch && o.stage === 'play' && this.view.h > 900) this.thumbs(w);
     if (o.prompt && !w.sleeping && !(w.launched && w.vy < -500)) this.promptTag(o.prompt, this.rx + 34, y - 108, w.on?.kind === 'sleeper');
   }

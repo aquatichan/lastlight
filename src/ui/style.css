@@ -43,6 +43,7 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 #scarves button[aria-disabled="true"]::before { background: none; box-shadow: inset 0 0 0 1.5px #4a5384; }
 
 /* your night */
+#plate h2 { padding-right: 60px; }
 #plate { background: rgba(5, 6, 15, .9); display: grid; align-items: center; overflow-y: auto; }
 #plate-form { width: min(780px, 100%); margin: 0 auto; display: grid; gap: 14px; }
 h2 { font-size: clamp(38px, 5.4vw, 64px); line-height: 1; font-weight: 800; }
@@ -73,6 +74,7 @@ textarea:focus-visible { outline: none; background: #171d3c; }
 @media (max-aspect-ratio: 19/20) {
   #logo { width: calc(100vw - var(--edge) * 2 - 64px); }
   textarea { height: 5.1em; }
+  #plate h2 { font-size: min(38px, 9.4vw); white-space: nowrap; }
   #title .start { align-self: stretch; margin: 0 -8px; padding: 16px; }
   #title .buttons > * { flex: 1 1 auto; }
   .controls { font-size: 19px; }
@@ -89,11 +91,25 @@ textarea:focus-visible { outline: none; background: #171d3c; }
   .start { gap: 8px; padding: 10px 14px; margin: 0 -14px -6px; }
   .primary, .ghost, .morning .primary, .morning .ghost { min-height: 44px; font-size: 20px; padding: 0 16px; }
   .controls, .record { font-size: 16px; }
-  .morning { width: 54vw; gap: 8px; padding: 14px 18px; margin: auto 0; }
+  #ending { padding: 10px 14px; }
+  /* Two columns: the numbers and what to do next, beside what the night meant. */
+  .morning { width: min(620px, 66vw); margin: auto 0; padding: 16px 20px; gap: 8px 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; align-items: start; }
+  .morning > * { grid-column: 1; }
+  .morning #note { grid-column: 2; grid-row: 1 / span 2; padding-right: 44px; }
+  .morning #noticed { grid-column: 2; grid-row: 3 / span 2; }
+  .morning #streak { grid-column: 2; grid-row: 5; align-self: end; }
+  .morning .buttons { grid-row: 4 / span 2; gap: 8px; }
+  .morning .primary { flex: 1 1 100%; }
+  .morning .ghost { flex: 1 1 0; padding: 0 8px; font-size: 18px; white-space: nowrap; }
   .spoken { font-size: 19px; }
-  #tally { max-width: 300px; } #board { max-width: 500px; }
-  .morning #noticed h3 { display: none; } #unlock { font-size: 17px; } #streak { font-size: 15px; }
-  #plate { align-items: start; } #plate-form { gap: 8px; } h2 { font-size: 30px; } .sub { display: none; } textarea { font-size: 20px; padding: 8px 12px; }
+  #unlock { font-size: 17px; } #streak { font-size: 15px; }
+  h2 { font-size: 34px; }
+  #plate { align-items: center; }
+  #plate-form { width: 100%; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-rows: auto auto auto 1fr; gap: 10px 24px; }
+  #plate-form > * { grid-column: 1; }
+  #plate-form .sub { display: none; }
+  #plate-form textarea { height: 5.4em; font-size: 21px; padding: 10px 12px; }
+  #plate-form #board { grid-column: 2; grid-row: 1 / span 5; margin-top: 52px; }
   #noticed ul { font-size: 17px; } #noticed h3 { font-size: 16px; }
   #sum { font-size: 19px; } #sum strong { font-size: 28px; }
 }
