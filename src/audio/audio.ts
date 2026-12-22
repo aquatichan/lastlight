@@ -53,7 +53,16 @@ export class Sound {
     this.tone = c.createBiquadFilter();
     this.tone.type = 'lowpass';
     this.tone.frequency.value = 18000;
-    this.tone.connect(squash).connect(this.master).connect(c.destination);
+    // A chime can land on top of a whistle. The limiter keeps that from crackling.
+    const limit = c.createDynamicsCompressor();
+    limit.threshold.value = -5;
+    limit.knee.value = 2;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.12;
+    const out = c.createGain();
+    out.gain.value = 0.75;
+    this.tone.connect(squash).connect(this.master).connect(limit).connect(out).connect(c.destination);
     const bus = (v: number) => { const g = c.createGain(); g.gain.value = v; g.connect(this.tone); return g; };
     this.music = bus(0.5);
     this.feed = bus(0);

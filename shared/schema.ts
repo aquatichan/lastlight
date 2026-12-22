@@ -41,7 +41,7 @@ export type DispatchRequest =
   | { mode: 'adapt'; stats: NightStats; plate?: string }
   | { mode: 'note'; stats: NightStats; plate?: string };
 
-export const LIMITS = { label: 16, title: 34, line: 90, note: 170, because: 90, plate: 280, trains: 16 } as const;
+export const LIMITS = { label: 16, title: 48, line: 90, note: 170, because: 90, plate: 280, trains: 16 } as const;
 const KINDS: readonly Kind[] = ['quick', 'local', 'long'];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -96,7 +96,7 @@ const announce = (line: string): string => line
   .replace(/([\p{L}\p{N}])$/u, '$1.');
 
 /** Models like to answer "sleep: 1h15". Said out loud, that's a printout. */
-const spoken = (because: string): string => because.replace(/^(?:because|reason|evidence)\s*[:,]\s*/i, '').replace(/^([a-z][a-z ]{2,24}):\s+(.+)$/i, (_, key: string, value: string) =>
+const spoken = (because: string): string => because.replace(/[.\s]+$/, '').replace(/^(?:because|reason|evidence)\s*[:,]\s*/i, '').replace(/^([a-z][a-z ]{2,24}):\s+(.+)$/i, (_, key: string, value: string) =>
   /^sleep|^slept/i.test(key) ? (/none|zero|^0/i.test(value) ? 'you had no sleep' : `you slept ${value.replace(/^you slept /i, '')}`) : `${key}, ${value}`);
 
 /** Returns a safe plan, or null when the reply isn't usable. */
