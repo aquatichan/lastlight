@@ -1,0 +1,25 @@
+{
+  "name": "redeye",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "REDEYE: a night of deadlines, played on the roofs of moving trains.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/big-shoulders-display": "^5.3.1"
+  }
+}
