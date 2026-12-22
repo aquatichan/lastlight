@@ -290,13 +290,15 @@ export class Scenery {
 
   /** `pan` is how far the camera has risen; distant things barely move with it. */
   sky(g: G, v: View, minute: number, time: number, moon: { x: number; y: number; r: number }): void {
+    // Every place paints its own ground below this line, so the sky stops here.
+    const foot = HORIZON + 60;
     const [a, b, c] = skyAt(minute);
     const grad = g.createLinearGradient(0, v.top, 0, HORIZON + 30);
     grad.addColorStop(0, a);
     grad.addColorStop(0.55, b);
     grad.addColorStop(1, c);
     g.fillStyle = grad;
-    g.fillRect(0, v.top, v.w, v.h);
+    g.fillRect(0, v.top, v.w, foot - v.top);
 
     const dawn = smooth((minute - 285) / 70);
     if (dawn < 1) {

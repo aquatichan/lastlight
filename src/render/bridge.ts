@@ -4,7 +4,7 @@ type G = CanvasRenderingContext2D;
 
 /**
  * A three-deck suspension bridge that carries the tracks. It moves with the rails, not with the scenery,
- * so the trains are on it: far cables and legs behind them, near legs in front.
+ * so the trains are on it. All of it is drawn behind them: nothing on this bridge may ever cover a roof.
  */
 const SPAN = 2500;
 const PANEL = 125;
@@ -67,6 +67,7 @@ function tower(g: G, x: number, bottom: number, glow: HTMLCanvasElement): void {
   if (x < -200) return;
   g.fillStyle = STEEL;
   g.fillRect(x - 66, TOP, 30, bottom - TOP);
+  g.fillRect(x + 36, TOP, 30, bottom - TOP);
   for (const y of [TOP + 6, -60, 96, 250]) {
     g.fillStyle = STEEL;
     g.fillRect(x - 66, y, 132, 22);
@@ -80,6 +81,7 @@ function tower(g: G, x: number, bottom: number, glow: HTMLCanvasElement): void {
   g.stroke();
   g.fillStyle = RIM;
   g.fillRect(x - 66, TOP, 2.6, bottom - TOP);
+  g.fillRect(x + 36, TOP, 2.6, bottom - TOP);
   g.fillStyle = C.paper;
   g.fillRect(x - 3, 244, 6, 6);
   g.globalAlpha = 0.5;
@@ -87,13 +89,11 @@ function tower(g: G, x: number, bottom: number, glow: HTMLCanvasElement): void {
   g.globalAlpha = 1;
 }
 
-/** The leg nearest us. It crosses the trains in a couple of frames, which is what puts them inside the bridge. */
-export function bridgeFront(g: G, dist: number, right: number, bottom: number): void {
-  for (let x = wrap(dist) + 900 - SPAN; x < right + 100; x += SPAN) {
-    if (x < -100) continue;
-    g.fillStyle = SHADE;
-    g.fillRect(x + 36, TOP, 30, bottom - TOP);
-    g.fillStyle = RIM;
-    g.fillRect(x + 36, TOP, 2.6, bottom - TOP);
+/** Each tower's shadow passes over the roofs. It puts the trains inside the bridge without hiding anything on them. */
+export function bridgeShade(g: G, dist: number, right: number, bottom: number): void {
+  for (let x = wrap(dist) + 900 - SPAN; x < right + 200; x += SPAN) {
+    if (x < -200) continue;
+    g.fillStyle = 'rgba(5,6,15,.26)';
+    g.fillRect(x - 70, 200, 140, bottom - 200);
   }
 }

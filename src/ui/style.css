@@ -64,7 +64,16 @@ textarea:focus-visible { outline: none; background: #171d3c; }
 #tally { width: 100%; display: block; }
 #sum { font-size: 25px; font-weight: 600; color: var(--haze); }
 #sum strong { font-weight: 800; font-size: 40px; color: var(--paper); }
-#sum .rest { color: var(--blue); font-weight: 700; }
+#sum { min-height: 48px; }
+#sum .rest { display: inline-block; color: var(--blue); font-weight: 800; animation: stamp .32s cubic-bezier(.2, 1.4, .4, 1) both; }
+#sum .tired { color: var(--haze); }
+@keyframes stamp { from { opacity: 0; transform: scale(2.1) rotate(-5deg); } }
+#manifest { display: flex; flex-wrap: wrap; gap: 6px; font-size: 17px; font-weight: 700; line-height: 1; }
+#manifest span { padding: 5px 8px 4px; border-radius: 3px; background: #241d2c; color: var(--amber); }
+#manifest .waited { background: #18305a; color: #cfe6ff; }
+#manifest i { padding: 5px 2px; font-style: normal; font-weight: 500; color: var(--haze); }
+#ending #sum, #ending #manifest, #ending #noticed { transition: opacity .45s; }
+#ending[data-step="0"] #sum, #ending:not([data-step="2"]) #manifest, #ending:not([data-step="2"]) #noticed { opacity: 0; }
 #noticed h3 { font-size: 20px; font-weight: 700; color: var(--haze); margin-bottom: 4px; }
 #noticed ul { list-style: none; padding: 0; font-size: 21px; font-weight: 500; line-height: 1.32; }
 #unlock { font-size: 22px; font-weight: 700; color: var(--c, var(--amber)); }
@@ -93,12 +102,15 @@ textarea:focus-visible { outline: none; background: #171d3c; }
   .controls, .record { font-size: 16px; }
   #ending { padding: 10px 14px; }
   /* Two columns: the numbers and what to do next, beside what the night meant. */
-  .morning { width: min(620px, 66vw); margin: auto 0; padding: 16px 20px; gap: 8px 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; align-items: start; }
+  .morning { width: min(620px, 66vw); margin: auto 0; padding: 16px 20px; gap: 8px 24px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; }
   .morning > * { grid-column: 1; }
   .morning #note { grid-column: 2; grid-row: 1 / span 2; padding-right: 44px; }
   .morning #noticed { grid-column: 2; grid-row: 3 / span 2; }
   .morning #streak { grid-column: 2; grid-row: 5; align-self: end; }
-  .morning .buttons { grid-row: 4 / span 2; gap: 8px; }
+  .morning .buttons { grid-row: 5; gap: 8px; }
+  .morning #manifest { grid-row: 3; font-size: 15px; max-height: 54px; overflow: hidden; }
+  #sum { min-height: 0; }
+  .morning #unlock { grid-row: 4; }
   .morning .primary { flex: 1 1 100%; }
   .morning .ghost { flex: 1 1 0; padding: 0 8px; font-size: 18px; white-space: nowrap; }
   .spoken { font-size: 19px; }
@@ -113,4 +125,4 @@ textarea:focus-visible { outline: none; background: #171d3c; }
   #noticed ul { font-size: 17px; } #noticed h3 { font-size: 16px; }
   #sum { font-size: 19px; } #sum strong { font-size: 28px; }
 }
-@media (prefers-reduced-motion: reduce) { .morning { animation: none; } .primary, .ghost { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .morning, #sum .rest { animation: none; } .primary, .ghost { transition: none; } }

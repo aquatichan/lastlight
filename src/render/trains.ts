@@ -10,6 +10,8 @@ const UP = 50;
 const DOWN = 122;
 const PAD = 14;
 export const BODY_H = 94;
+const VIDEO_W = 36;
+const VIDEO_H = 66;
 
 const wheels = (g: G, xs: number[], r = 10) => {
   for (const x of xs) {
@@ -238,9 +240,17 @@ export class TrainArt {
         g.globalAlpha = 1;
       }
       if (!c.engine && !sleep && (t.cars.length > 5 ? c.index % 2 === 0 : c.index !== 1)) this.nameplate(g, t, c, x, y);
-      for (const h of c.hazards) if (!h.hit) this.ping(g, x + h.at, y, h.icon, f.time);
       if (c.hatch) this.hatch(g, c, x, y, f);
       if (sleep && !c.engine && !c.hatch) this.sleeperName(g, x, y, c.w);
+    }
+  }
+
+  /** Drawn after everything else in the scene, so nothing can ever cover one. */
+  pings(g: G, t: Train, f: TrainFrame, roof: number): void {
+    for (const c of t.cars) {
+      const x = f.rx + c.x;
+      if (x > f.right + 40 || x + c.w < -120) continue;
+      for (const h of c.hazards) if (!h.hit) this.ping(g, x + h.at, roof + c.dip, h.icon, f.time);
     }
   }
 
@@ -330,73 +340,100 @@ export class TrainArt {
     g.restore();
   }
 
+  private cached(key: string, w: number, h: number, draw: (g: G) => void): HTMLCanvasElement {
+    let c = this.sprites.get(key);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = Math.ceil(w * this.scale);
+    c.height = Math.ceil(h * this.scale);
+    const g = c.getContext('2d')!;
+    g.scale(c.width / w, c.height / h);
+    draw(g);
+    this.sprites.set(key, c);
+    return c;
+  }
+
   /** The feed: endless, smooth, and always underneath you. */
   reel(g: G, f: TrainFrame, roof: number, scroll: number, titles: string[], active: number): void {
     const w = 268;
     const off = -(((scroll % (w * 24)) + w * 24) % w);
     const base = Math.floor(scroll / w);
     const t = (performance.now() - this.videoStart) / 1000;
+    const body = this.cached('reel', w, 122, (c) => {
+      const grad = c.createLinearGradient(0, 2, 0, 102);
+      grad.addColorStop(0, '#3A1E6B');
+      grad.addColorStop(1, '#170D36');
+      c.fillStyle = '#080614';
+      c.fillRect(0, 90, w, 14);
+      c.fillStyle = grad;
+      c.beginPath(); c.roundRect(2, 2, w - 4, 94, 10); c.fill();
+      c.fillStyle = C.violet;
+      c.fillRect(6, 1, w - 12, 3);
+      c.translate(0, 2);
+      wheels(c, [34, 58, w - 58, w - 34], 9);
+    });
     for (let i = -1; off + i * w < f.right + w; i++) {
       const x = off + i * w;
       const n = base + i;
-      const body = g.createLinearGradient(0, roof, 0, roof + 100);
-      body.addColorStop(0, '#3A1E6B');
-      body.addColorStop(1, '#170D36');
-      g.fillStyle = '#080614';
-      g.fillRect(x, roof + 88, w, 14);
-      g.fillStyle = body;
-      g.beginPath(); g.roundRect(x + 2, roof, w - 4, 94, 10); g.fill();
-      g.fillStyle = C.violet;
-      g.fillRect(x + 6, roof - 1, w - 12, 3);
-      for (let k = 0; k < 3; k++) this.video(g, x + 14 + k * 44, roof + 12, 36, 66, n * 3 + k, t, active);
-      g.fillStyle = C.violetHot;
-      g.font = font(21, 700);
-      g.textAlign = 'left';
-      g.textBaseline = 'middle';
+      g.drawImage(body, x, roof - 2, w, 122);
+      for (let k = 0; k < 3; k++) this.video(g, x + 14 + k * 44, roof + 12, n * 3 + k, t, active);
       const title = titles[((n % titles.length) + titles.length) % titles.length]!;
-      const words = title.split(' ');
-      const lines = [''];
-      for (const word of words) {
-        const next = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
-        if (g.measureText(next).width > 108 && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = next;
-      }
-      lines.slice(0, 3).forEach((l, k) => g.fillText(l, x + 150, roof + 26 + k * 21, 110));
-      g.save();
-      g.translate(0, roof);
-      wheels(g, [x + 34, x + 58, x + w - 58, x + w - 34], 9);
-      g.restore();
+      g.drawImage(this.cached(`t:${title}`, 114, 72, (c) => {
+        c.fillStyle = C.violetHot;
+        c.font = font(21, 700);
+        c.textBaseline = 'middle';
+        const lines = [''];
+        for (const word of title.split(' ')) {
+          const next = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+          if (c.measureText(next).width > 108 && lines.at(-1)) lines.push(word); else lines[lines.length - 1] = next;
+        }
+        const step = lines.length > 3 ? 17 : 21;
+        if (lines.length > 3) c.font = font(17, 700);
+        lines.slice(0, 4).forEach((l, k) => c.fillText(l, 0, 12 + k * step, 112));
+      }), x + 150, roof + 14, 114, 72);
     }
   }
 
-  private video(g: G, x: number, y: number, w: number, h: number, seed: number, t: number, active: number): void {
-    const every = 1.6 + (((seed * 13) % 7) + 7) % 7 * 0.25;
-    const shot = Math.floor(t / every + seed);
-    const slide = Math.min(1, ((t / every + seed) % 1) * 7);
-    g.save();
-    g.beginPath(); g.roundRect(x, y, w, h, 6); g.clip();
-    for (const [s, dy] of [[shot - 1, -slide * h], [shot, (1 - slide) * h]] as const) {
-      if (dy <= -h || dy >= h) continue;
-      const m = ((s % 5) + 5) % 5;
-      const grad = g.createLinearGradient(x, y + dy, x + w, y + h + dy);
+  private shot(m: number, phase: number): HTMLCanvasElement {
+    return this.cached(`v:${m}:${phase}`, VIDEO_W, VIDEO_H, (g) => {
+      const grad = g.createLinearGradient(0, 0, VIDEO_W, VIDEO_H);
       grad.addColorStop(0, ['#D9B8FF', '#7A3DE0', '#B77BFF', '#F0DDFF', '#8F55F2'][m]!);
       grad.addColorStop(1, ['#7A3DE0', '#2C1460', '#5B27B0', '#A45CFF', '#3A1A80'][m]!);
       g.fillStyle = grad;
-      g.fillRect(x, y + dy, w, h);
+      g.fillRect(0, 0, VIDEO_W, VIDEO_H);
       g.fillStyle = 'rgba(24,10,54,.72)';
-      const bob = Math.sin(t * 7 + seed) * 3;
-      const cy = y + dy;
+      const bob = Math.sin((phase / 6) * Math.PI * 2) * 3;
       if (m < 3) {
-        g.beginPath(); g.arc(x + w / 2 + bob * 0.4, cy + 26 + bob, 7, 0, 7); g.fill();
-        g.beginPath(); g.ellipse(x + w / 2, cy + 55, 13, 22, 0, Math.PI, 0); g.fill();
-      } else {
-        for (let k = 0; k < 4; k++) g.fillRect(x + 6 + k * 7, cy + 50 - Math.abs(Math.sin(t * 5 + k + seed)) * 24, 4.5, 40);
-      }
-      g.fillStyle = 'rgba(255,255,255,.8)';
-      g.fillRect(x + 4, cy + h - 5, (w - 8) * ((t / every) % 1), 1.6);
+        g.beginPath(); g.arc(VIDEO_W / 2 + bob * 0.4, 26 + bob, 7, 0, 7); g.fill();
+        g.beginPath(); g.ellipse(VIDEO_W / 2, 55, 13, 22, 0, Math.PI, 0); g.fill();
+      } else for (let k = 0; k < 4; k++) g.fillRect(6 + k * 7, 50 - Math.abs(Math.sin((phase / 6) * Math.PI + k)) * 24, 4.5, 40);
+    });
+  }
+
+  private video(g: G, x: number, y: number, seed: number, t: number, active: number): void {
+    const every = 1.6 + (((seed * 13) % 7) + 7) % 7 * 0.25;
+    const shot = Math.floor(t / every + seed);
+    const slide = Math.min(1, ((t / every + seed) % 1) * 7);
+    const phase = Math.floor(((t * 1.1 + seed * 0.37) % 1 + 1) % 1 * 6);
+    const pick = (s: number) => this.shot(((s % 5) + 5) % 5, phase);
+    const up = Math.round(slide * VIDEO_H);
+    if (up < VIDEO_H) {
+      const old = pick(shot - 1);
+      const k = old.height / VIDEO_H;
+      g.drawImage(old, 0, up * k, old.width, (VIDEO_H - up) * k, x, y, VIDEO_W, VIDEO_H - up);
     }
-    g.restore();
-    g.strokeStyle = rgba(C.violetHot, 0.35 + active * 0.5);
-    g.lineWidth = 1.5;
-    g.beginPath(); g.roundRect(x, y, w, h, 6); g.stroke();
+    const now = pick(shot);
+    if (up > 0) g.drawImage(now, 0, 0, now.width, (up * now.height) / VIDEO_H, x, y + VIDEO_H - up, VIDEO_W, up);
+    g.fillStyle = 'rgba(255,255,255,.8)';
+    g.fillRect(x + 4, y + VIDEO_H - 5, (VIDEO_W - 8) * ((t / every) % 1), 1.6);
+    const hot = active > 0.5;
+    g.drawImage(this.cached(`frame:${hot}`, VIDEO_W + 4, VIDEO_H + 4, (c) => {
+      // Rounds the corners off by painting the train back over them.
+      c.fillStyle = '#2C1756';
+      c.beginPath(); c.rect(1, 1, VIDEO_W + 2, VIDEO_H + 2); c.roundRect(2, 2, VIDEO_W, VIDEO_H, 6); c.fill('evenodd');
+      c.strokeStyle = rgba(C.violetHot, hot ? 0.85 : 0.35);
+      c.lineWidth = 1.5;
+      c.beginPath(); c.roundRect(2, 2, VIDEO_W, VIDEO_H, 6); c.stroke();
+    }), x - 2, y - 2, VIDEO_W + 4, VIDEO_H + 4);
   }
 }

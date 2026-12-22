@@ -89,7 +89,7 @@ export class Board {
   }
 
   tally(items: [string, string][]): void {
-    items.forEach(([name, value], i) => this.set(name, value, 0.35 + i * 0.4));
+    items.forEach(([name, value], i) => this.set(name, value, 0.25 + i * 0.4));
     this.onFlip(10);
     const colors = [C.amberHot, C.blueHot, C.paper];
     this.paint = () => {

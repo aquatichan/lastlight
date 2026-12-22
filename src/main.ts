@@ -4,7 +4,7 @@ import { fallbackPlan, parsePlate, tonightPlan } from '../shared/director.js';
 import { hashString, makeRng } from '../shared/rng.js';
 import type { NightPlan } from '../shared/schema.js';
 import { Sound } from './audio/audio.js';
-import { dispatch, dispatcherIsLive, type Dispatch } from './dispatcher.js';
+import { dispatchWithin, dispatcherIsLive, type Dispatch } from './dispatcher.js';
 import { clearFlapCache } from './render/flap.js';
 import { FONT, SCARVES } from './render/palette.js';
 import { Renderer, type Stage } from './render/renderer.js';
@@ -51,6 +51,7 @@ function show(id: 'title' | 'plate' | 'paused' | 'ending' | null): void {
 }
 
 function goTitle(): void {
+  sound.birds = 0;
   stage = 'title';
   paused = false;
   world = attractWorld();
@@ -102,6 +103,8 @@ function startNight(plan: NightPlan, seed: number, m: Mode): void {
   held.clear();
   view.begin(world, 'play');
   sound.act = 0;
+  sound.birds = 0;
+  draft = null;
   show(null);
   (document.activeElement as HTMLElement | null)?.blur();
   view.say(plan.line);
@@ -178,9 +181,9 @@ $('plate-form').addEventListener('submit', (e) => {
   board.departures(local.trains);
   $('plate-line').textContent = 'Reading your list...';
   $('dispatch').textContent = 'Board now';
-  void dispatch({ mode: 'build', plate }).then((d) => {
+  void dispatchWithin({ mode: 'build', plate }, 13_000).then((d) => {
     if (run !== plateRun) return;
-    live = d.live;
+    if (stage === 'plate' || d.live) live = d.live;
     if (stage === 'plate') {
       ready = d.plan;
       board.departures(d.plan.trains);
@@ -204,17 +207,22 @@ function handle(e: GameEvent): void {
     case 'dive': sound.dive(); save.learned.dive++; break;
     case 'land': sound.land(e.hard); break;
     case 'car': sound.car(e.index + Math.min(3, world.combo)); break;
-    case 'ship': sound.whistle(e.train.kind === 'long' || e.train.pinned); if (!calm) freeze = 0.07; buzz(18); break;
+    case 'ship': sound.whistle(e.train.kind === 'long' || e.train.pinned, world.combo); if (!calm) freeze = 0.07; buzz(18); break;
     case 'trip': sound.trip(); buzz(45); break;
     case 'leap': sound.heartbeat(); break;
     case 'save': sound.save(); break;
     case 'detach': sound.detach(e.mine); break;
     case 'reel': sound.reel(); buzz(30); break;
-    case 'sleeperNear': sound.bell(); break;
+    case 'near': sound.near(); break;
+    case 'falling': sound.falling(e.first); break;
+    case 'sleeperNear': sound.arriving(e.first); break;
+    case 'board': sound.board(e.first); buzz(60); break;
+    case 'sleeperMissed': if (e.more) view.say('That was the Sleeper. There is another one before morning.'); break;
     case 'sleep': sound.sleep(); save.learned.sleep++; break;
     case 'wake': sound.wake(); break;
     case 'act': sound.act = e.act; sound.flap(12); break;
     case 'needAdapt': adapt(); break;
+    case 'needNote': draft = askNote(); break;
     case 'dawn': dawn(); break;
     default: break;
   }
@@ -223,12 +231,19 @@ const buzz = (ms: number) => { if (touch && !calm) navigator.vibrate?.(ms); };
 const statsNow = () => structuredClone(world.stats);
 const context = () => (mode === 'yours' ? { plate } : {});
 
-/** Asked at 1:52 AM, needed at 3:56. The world falls back by itself if nothing has come. */
+/**
+ * Asked at 1:32 AM, needed at 3:56. If Gemini is slow the local plan starts the last act,
+ * and Gemini's still takes over when it lands, as long as there's enough night left to matter.
+ */
 function adapt(): void {
   const n = night;
   const w = world;
   const req = { mode: 'adapt' as const, stats: statsNow(), ...context() };
-  void dispatch(req).then((d) => { if (n === night && !w.hasFinalAct && w.act < 2) { live = d.live; w.setFinalAct(d.plan); } });
+  void dispatchWithin(req, 26_000).then((d) => {
+    if (n !== night || w.ended || !(d.live ? w.minute < 325 : w.act < 2 && !w.hasFinalAct)) return;
+    live = d.live;
+    w.setFinalAct(d.plan);
+  });
 }
 function ensureFinalAct(): void {
   if (stage === 'play' && world.act === 1 && !world.hasFinalAct && world.minute > T.ACTS[2] - 1.5) {
@@ -237,35 +252,76 @@ function ensureFinalAct(): void {
   }
 }
 
+interface Note { slept: number; falls: number; answer: Promise<Dispatch> }
+let draft: Note | null = null;
+
+/** Asked at 5:18 AM, once nothing about the night's sleep can change. By dawn the note is already written. */
+function askNote(): Note {
+  const s = world.stats;
+  return { slept: s.sleptMinutes, falls: Math.min(1, s.reelFalls), answer: dispatchWithin({ mode: 'note', stats: statsNow(), ...context() }, 24_000) };
+}
+
 function dawn(): void {
   sound.running = false;
-  sound.dawn();
+  sound.dawn(world.stats.sleptMinutes > 0);
+  sound.birds = world.stats.sleptMinutes ? 1 : 0.16;
+  sound.act = 2;
   endedAt = performance.now();
   stage = 'end';
   $('pause').hidden = true;
   const w = world;
   const n = night;
-  const req = { mode: 'note' as const, stats: statsNow(), ...context() };
-  const local: Dispatch = { plan: fallbackPlan(req), live: false, reason: 'slow' };
-  const answer = Promise.race([dispatch(req), new Promise<Dispatch>((r) => setTimeout(() => r(local), 5200))]);
-  setTimeout(() => { if (n === night && stage === 'end') ending(w, answer); }, calm ? 500 : 1700);
+  // A first fall into the feed in the last seconds makes the early note wrong, so ask again.
+  const fresh = draft && draft.slept === w.stats.sleptMinutes && draft.falls === Math.min(1, w.stats.reelFalls);
+  const { answer } = fresh ? draft! : askNote();
+  setTimeout(() => { if (n === night && stage === 'end') ending(w, answer); }, calm ? 500 : 2500);
+}
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, calm ? 0 : ms));
+
+function count(el: HTMLElement, from: number, to: number, ms: number, alive: () => boolean): Promise<void> {
+  return new Promise((done) => {
+    const start = performance.now();
+    let last = -1;
+    const tick = (): void => {
+      if (!alive()) { done(); return; }
+      const k = calm ? 1 : Math.min(1, (performance.now() - start) / ms);
+      el.textContent = (Math.round((from + (to - from) * (1 - (1 - k) ** 3)) / 10) * 10).toLocaleString();
+      const beat = Math.floor(k * 12);
+      if (beat !== last && k < 1) { last = beat; sound.tick(to > from ? k : 1 - k); }
+      if (k < 1) requestAnimationFrame(tick); else done();
+    };
+    tick();
+  });
+}
+
+function manifest(w: World): Node[] {
+  const room = innerHeight < 520 ? 4 : 7;
+  const { shipped, chosen } = w.stats;
+  const waited = [...new Set(chosen)].filter((l) => shipped.includes(l));
+  const names = [...waited, ...shipped.filter((l) => !waited.includes(l)).reverse()];
+  const out: Node[] = names.slice(0, room).map((l, i) => {
+    const el = document.createElement('span');
+    el.textContent = l;
+    if (i < waited.length) { el.className = 'waited'; el.title = 'You slept, and it waited'; }
+    return el;
+  });
+  if (names.length > room) { const more = document.createElement('i'); more.textContent = `and ${names.length - room} more`; out.push(more); }
+  return out;
 }
 
 function ending(w: World, answer: Promise<Dispatch>): void {
   const s = w.stats;
   const n = night;
+  const alive = () => n === night && stage === 'end';
   const out = record(mode, w.finalScore, s.chosen.length, s.reelFalls, day);
-  tally.el.setAttribute('aria-label', `Shipped ${s.shipped.length}, slept ${T.sleptText(s.sleptMinutes)}, let go of ${s.letGo}`);
-  const sum = $('sum');
-  sum.replaceChildren();
+  tally.el.setAttribute('aria-label', `${s.shipped.length} trains shipped, slept ${T.sleptText(s.sleptMinutes)}, let go of ${s.letGo}`);
   const strong = document.createElement('strong');
-  strong.textContent = w.finalScore.toLocaleString();
-  const rest = document.createElement('span');
-  rest.className = 'rest';
-  rest.textContent = `x${w.rest} for ${s.sleptMinutes ? 'sleeping' : 'no sleep'}`;
-  sum.append(strong, ` = ${w.score.toLocaleString()} `, rest, out.best ? '  New best' : '');
+  strong.textContent = '0';
+  const sum = document.createElement('span');
+  $('sum').replaceChildren(strong, sum);
+  $('manifest').replaceChildren(...manifest(w));
   $('note').textContent = '';
-  $('because').replaceChildren();
   const bullets = (list: string[]) => $('because').replaceChildren(...list.map((b) => { const li = document.createElement('li'); li.textContent = b; return li; }));
   bullets(w.becauses);
   const prize = SCARVES.find((sc) => sc.id === out.unlocked.at(-1));
@@ -274,17 +330,53 @@ function ending(w: World, answer: Promise<Dispatch>): void {
   const foot = (by: string) => { $('streak').textContent = [mode === 'tonight' ? `${out.streak}-night streak` : `best ${save.best.yours.toLocaleString()}`, by].filter(Boolean).join('  /  '); };
   foot('');
   $('share').textContent = 'Copy result';
+  const panel = $('ending');
+  panel.dataset.step = '0';
   show('ending');
-  tally.tally([['SHIPPED', String(s.shipped.length)], ['SLEPT', T.sleptText(s.sleptMinutes)], ['LET GO', String(s.letGo)]]);
+  tally.tally([['TRAINS SHIPPED', String(s.shipped.length)], ['SLEPT', T.sleptText(s.sleptMinutes)], ['LET GO', String(s.letGo)]]);
   $('again').focus({ preventScroll: true });
-  void answer.then((d) => {
-    if (n !== night || stage !== 'end') return;
+
+  // The night's work first. Then what sleep did to it. Then what it meant.
+  const shown = (async () => {
+    await wait(1500);
+    if (!alive()) return;
+    panel.dataset.step = '1';
+    await count(strong, 0, w.score, 750, alive);
+    await wait(420);
+    if (!alive()) return;
+    const rest = document.createElement('b');
+    rest.className = w.rest >= 1 ? 'rest' : 'rest tired';
+    rest.textContent = `x${w.rest} for ${s.sleptMinutes ? 'sleeping' : 'no sleep'}`;
+    sum.replaceChildren(` = ${(Math.round(w.score / 10) * 10).toLocaleString()} `, rest);
+    sound.stamp(w.rest >= 1);
+    await count(strong, w.score, w.finalScore, 700, alive);
+    strong.textContent = w.finalScore.toLocaleString();
+    if (out.best && alive()) sum.append('  New best');
+    await wait(250);
+    if (alive()) panel.dataset.step = '2';
+  })();
+
+  let wrote = false;
+  const write = (d: Dispatch, by: string) => {
     live = d.live;
     type($('note'), d.plan.line);
     bullets([...w.becauses, d.plan.because]);
-    foot(d.live ? `note by ${d.reason}` : 'note by the local dispatcher');
+    foot(by);
+  };
+  void Promise.all([answer, shown]).then(([d]) => {
+    if (!alive()) return;
+    if (d.live || !wrote) write(d, d.live ? `note by ${d.reason}` : byLocal(d.reason));
+    wrote = true;
+  });
+  // If Gemini is still thinking, say so. Only then stand in for it, and give the page back if it answers.
+  void shown.then(() => wait(700)).then(() => { if (alive() && !wrote) $('note').textContent = 'The Dispatcher is still writing...'; });
+  void shown.then(() => new Promise((r) => setTimeout(r, 7000))).then(() => {
+    if (!alive() || wrote) return;
+    wrote = true;
+    write({ plan: fallbackPlan({ mode: 'note', stats: statsNow(), ...context() }), live: false, reason: 'slow' }, byLocal('slow'));
   });
 }
+const byLocal = (reason: string) => (/static_host|no_key/.test(reason) ? 'note by the local dispatcher' : 'note by the local dispatcher, Gemini was busy');
 
 function shareText(): string {
   const s = world.stats;
@@ -294,20 +386,22 @@ function shareText(): string {
 
 /* ---------- prompts: said once or twice, in the place they matter ---------- */
 
+const KEYS = touch
+  ? { jump: 'TAP RIGHT SIDE', up: 'HOLD RIGHT: FLOAT', down: 'TAP LEFT: DIVE' }
+  : { jump: 'SPACE', up: 'HOLD SPACE: FLOAT', down: 'DOWN: DIVE' };
+
 function prompt(): string | null {
   if (stage !== 'play' || world.sleeping || world.ended) return null;
   const l = save.learned;
   const w = world;
   const on = w.on;
   if (w.onReel) return l.climb < 3 ? (touch ? 'hold right side to climb out' : 'hold SPACE to climb out') : null;
-  if (on?.kind === 'sleeper' && !l.sleep) return touch ? 'tap left side on a hatch to sleep' : 'press DOWN on a hatch to sleep';
-  if (on && on.kind !== 'sleeper') {
-    const reach = w.runSpeed * 0.95;
-    const near = on.cars.some((c) => c.hazards.some((h) => !h.hit && c.x + h.at > 0 && c.x + h.at < reach));
-    if (near && l.jump < 4) return touch ? 'tap right side to jump' : 'SPACE to jump';
-    if (w.time < 2.2 && l.jump < 4) return 'run to the engine to ship it';
+  if (on?.kind === 'sleeper' && l.sleep < 2) return touch ? 'tap left side on a hatch to sleep' : 'press DOWN on a hatch to sleep';
+  // The first ping has its own sign. After that, only remind someone who needs it.
+  if (on && on.kind !== 'sleeper' && on.id !== 1 && (l.jump < 3 || w.stats.trips > 1) && w.stats.shipped.length < 5) {
+    const reach = w.runSpeed * 0.62;
+    if (on.cars.some((c) => c.hazards.some((h) => !h.hit && c.x + h.at > 0 && c.x + h.at < reach))) return touch ? 'tap right side to jump' : 'SPACE to jump';
   }
-  if (w.launched && l.dive < 2 && w.stats.shipped.length < 6) return touch ? 'left side dives, hold right to float' : 'DOWN dives, hold SPACE to float';
   return null;
 }
 
@@ -415,12 +509,17 @@ function advance(dt: number): void {
   sound.onReel = playing && world.onReel;
   sound.reelTime = world.onReel ? sound.reelTime + dt : 0;
   sound.energy = world.combo;
+  sound.tired = playing ? world.fatigue : 0;
+  sound.airborne = playing && !world.grounded;
+  sound.hush = playing && world.on?.kind === 'sleeper' ? 1 : 0;
   sound.update((world.runSpeed / T.RUN_MIN) * world.pace * world.timeScale, world.minute > 262 ? Math.max(0, 1 - (world.minute - 262) / 60) : 1, world.sleeping && world.sleepT < T.WAKE_AT);
   view.render(world, {
     stage: stage === 'plate' ? 'title' : stage,
     dt, lead: paused || freeze > 0 ? 0 : bank * world.timeScale,
     scarf: SCARVES.find((s) => s.id === save.scarf) ?? SCARVES[0]!,
     prompt: prompt(), live, paused, touch,
+    teach: stage === 'play' && night < 4 && save.learned.sleep < 4 ? KEYS : null,
+    choice: stage === 'play' && save.learned.dive < 3 && world.marks.length < 5 ? KEYS : null,
   });
 }
 
@@ -436,6 +535,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('qa')) {
   Object.assign(window, {
     redeye: {
       get world() { return world; },
+      view,
       autoplay(sleeps: boolean, upper = 0.4) { qa = new Bot(world, { sleeps, upper }, makeRng(3)); },
       /** Run the sim without drawing until `until` is true. */
       skip(until: (w: World) => boolean, max = 200) {
@@ -452,6 +552,7 @@ if (import.meta.env.DEV || new URLSearchParams(location.search).has('qa')) {
       /** Milliseconds of main-thread work per drawn frame. */
       cost(n = 240) { const t = performance.now(); for (let i = 0; i < n; i++) advance(1 / 60); return (performance.now() - t) / n; },
       hold(p: boolean) { paused = p; },
+      probe() { return view.probe(world); },
     },
   });
 }

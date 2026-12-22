@@ -6,12 +6,17 @@ import { Scenery, skyAt, type View } from './scenery.js';
 import { TrainArt, type TrainFrame } from './trains.js';
 import { Runner, type Pose } from './runner.js';
 import { Fx } from './fx.js';
-import { bridgeBack, bridgeFront } from './bridge.js';
+import { bridgeBack, bridgeShade } from './bridge.js';
 
 export type Stage = 'title' | 'play' | 'end';
 export const PLACES = ['ROOFTOP LINE', 'HIGH BRIDGE', 'LAST COAST'] as const;
 
-export interface FrameOptions { touch: boolean; stage: Stage; dt: number; lead: number; scarf: Scarf; prompt: string | null; live: boolean; paused: boolean }
+/** Said once, where it matters: a sign hung before the first ping, and two arrows in the first launches. */
+export interface Keys { jump: string; up: string; down: string }
+/** What the place does to you, under its name on the sign. */
+const RULES = ['EVERY PHONE IN THE CITY IS AWAKE', 'THE WIND CARRIES YOU FURTHER', 'QUIET PHONES, SHORT FUSES'] as const;
+
+export interface FrameOptions { touch: boolean; teach: Keys | null; choice: Keys | null; stage: Stage; dt: number; lead: number; scarf: Scarf; prompt: string | null; live: boolean; paused: boolean }
 
 const PINGS = ['someone is typing', '3 new likes', 'you were mentioned', 'last chance', 'seen 2:14 AM', 'new follower', 'reply all', 'only 4 spots left'];
 
@@ -34,7 +39,12 @@ export class Renderer {
   private zoom = 1;
   private act = 0;
   private gate: { x: number; from: number; to: number } | null = null;
-  private sign: { text: string; sub: string; t: number } | null = null;
+  private sign: { text: string; sub: string; t: number; blue?: boolean } | null = null;
+  private hush = 0;
+  private shut = 0;
+  private teaching = false;
+  private band: [number, number] = [0, 720];
+  private frame: TrainFrame | null = null;
   private caption: { text: string; t: number } | null = null;
   private blink = 0;
   private blinkIn = 3;
@@ -98,10 +108,12 @@ export class Renderer {
     this.fx.clear();
     this.act = w.act;
     this.gate = null;
-    this.sign = stage === 'play' ? { text: PLACES[0], sub: '11:48 PM', t: -0.3 } : null;
+    this.sign = stage === 'play' ? { text: PLACES[0], sub: RULES[0], t: -0.3 } : null;
     this.caption = null;
     this.endT = 0;
-    this.lid = stage === 'play' ? 1 : 0;
+    this.lid = 0;
+    this.hush = 0;
+    this.shut = stage === 'play' ? 1 : 0;
     this.scoreShown = 0;
     if (stage === 'title' && this.view.w > 900) this.rx = this.view.w * 0.52;
     this.runner.reset(this.rx, w.y);
@@ -112,7 +124,7 @@ export class Renderer {
     this.fx.clear();
     this.sign = this.caption = null;
     if (!this.gate) this.act = w.act;
-    this.lid = 0;
+    this.lid = this.shut = this.hush = 0;
     this.runner.reset(this.rx, w.y);
     for (const t of w.trains) for (const c of t.cars) c.dip = c.dipV = 0;
   }
@@ -142,8 +154,10 @@ export class Renderer {
         fx.ring(x, y - 10, C.amberHot, 150);
         fx.tickets(x, y - 10, e.full ? 30 : 14, [C.amber, C.amberHot, C.paper, '#D9822B']);
         for (let i = 0; i < 9; i++) fx.puff(x + 60 + Math.random() * 40, y - 10, -60 + Math.random() * 190, -190 - Math.random() * 210, 50 + Math.random() * 55, 1.2);
-        fx.word(`+${e.points}`, x + 58, y - 176, C.amberHot, e.train.pinned ? 56 : 42);
-        fx.word(e.train.pinned ? `${e.train.spec.label} WAITED FOR YOU` : `${e.train.spec.label} ${e.full ? 'SHIPPED' : 'CAUGHT LATE'}`, x + 58, y - 138, C.paper, 26);
+        // The first few launches have arrows beside the runner, so the words start above them.
+        const lift = this.teaching ? 84 : 0;
+        fx.word(`+${e.points}`, x + 58, y - 176 - lift, C.amberHot, e.train.pinned ? 56 : 42);
+        fx.word(e.train.pinned ? `${e.train.spec.label} WAITED FOR YOU` : `${e.train.spec.label} ${e.full ? 'SHIPPED' : 'CAUGHT LATE'}`, x + 58, y - 138 - lift, C.paper, 26);
         break;
       }
       case 'trip':
@@ -164,7 +178,9 @@ export class Renderer {
       case 'reel':
         fx.flash = 0.45;
         fx.flashColor = C.violet;
+        fx.ring(x, y, C.violetHot, 130);
         fx.word(e.fell ? 'THE FEED CAUGHT YOU' : 'JUST FOR A SECOND', x + 40, y - 84, C.violetHot, 30);
+        if (w.stats.reelFalls === 1) fx.word('THE CLOCK RUNS x4 DOWN HERE', x + 40, y - 46, C.paper, 24);
         break;
       case 'reelTick':
         if (e.points > 0) fx.word(`+${e.points}`, x + 30, y - 58, C.violetHot, 18 + Math.min(20, e.points * 0.6));
@@ -172,15 +188,30 @@ export class Renderer {
         break;
       case 'act': {
         const text = PLACES[e.act]!;
-        this.sign = { text, sub: T.clockText(w.minute), t: w.sleeping ? -1.4 : -0.5 };
+        this.sign = { text, sub: RULES[e.act]!, t: w.sleeping ? -1.4 : -0.5 };
         if (w.sleeping || this.calm) this.act = e.act;
         else this.gate = { x: this.view.w + 260, from: this.act, to: e.act };
         break;
       }
       case 'say': this.say(e.line); break;
+      case 'near':
+        fx.sparks(x + 2, y + 6, 5, C.paper, 220, 0.2);
+        fx.word(`CLOSE +${e.points}`, x + 34, y - 56, C.paper, 22);
+        break;
+      case 'falling': if (e.first) fx.ring(x, T.ROOF[2], C.violetHot, 210); break;
+      case 'sleeperNear': this.sign = { text: 'THE SLEEPER', sub: e.first ? 'DIVE INTO ONE HATCH. IT WILL WAIT FOR YOU.' : 'PICK ONE. LET THE REST GO.', t: -1.1, blue: true }; break;
+      case 'board':
+        fx.hush();
+        fx.ring(x, y, C.blueHot, e.first ? 260 : 130);
+        for (let i = 0; i < 6; i++) fx.puff(x - 60 + i * 24, y - 2, -30, -26, 44, 1);
+        break;
       case 'sleep': fx.clear(); this.lid = Math.max(this.lid, 0.5); break;
       case 'wake': this.runner.reset(this.rx, w.y); this.pan = 0; break;
-      case 'dawn': fx.flash = 0.6; fx.flashColor = '#FFC08A'; break;
+      case 'dawn':
+        fx.clear();
+        if (w.stats.sleptMinutes) { fx.flash = 0.6; fx.flashColor = '#FFC08A'; }
+        this.sign = { text: '6:00 AM', sub: w.stats.sleptMinutes ? 'LAST STOP. IT IS MORNING.' : 'LAST STOP. YOU NEVER CLOSED YOUR EYES.', t: -0.5 };
+        break;
       default: break;
     }
   }
@@ -226,6 +257,13 @@ export class Renderer {
     const wantZoom = this.calm || !w.launched ? base : base * 0.93;
     this.zoom += (wantZoom - this.zoom) * Math.min(1, dt * (w.launched ? 5 : 3));
     const pose = this.pose(w);
+    this.teaching = !!o.choice;
+    // Near the Sleeper the rest of the night steps back.
+    const sleeper = w.trains.find((t) => t.kind === 'sleeper');
+    const s0 = sleeper ? sleeper.cars[0]!.x : 0;
+    const s1 = sleeper ? sleeper.cars.at(-2)!.x + 200 : 0;
+    const calmness = o.stage !== 'play' || !sleeper || s1 < 0 || w.sleeping ? 0 : w.on === sleeper ? 1 : 0.6 * T.clamp(1 - s0 / 1100);
+    this.hush += (calmness - this.hush) * Math.min(1, dt * (calmness > this.hush ? 5 : 2.4));
     this.runner.update(dt * Math.max(0.35, flow), this.rx, y, w.ended ? 300 : 900 + w.runSpeed * w.pace, w.grounded ? 0 : w.vy, this.time, pose);
     this.fx.update(dt * Math.max(0.5, flow), w.ended ? 60 : w.runSpeed * w.pace);
     this.scoreShown += (w.score - this.scoreShown) * Math.min(1, dt * 10);
@@ -238,19 +276,29 @@ export class Renderer {
     const visualMinute = o.stage === 'title' ? 60 : w.minute;
     this.scenery.sky(g, v, visualMinute, this.time, this.moon);
     this.places(w, dt, visualMinute);
+    this.quiet(s0, !!sleeper && s0 > 0);
 
-    g.save();
-    g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake - this.pan);
-    g.translate(this.rx, 430);
-    g.scale(this.zoom, this.zoom);
-    g.translate(-this.rx, -430);
-    this.stage(w, o, y, pose);
-    this.fx.draw(g);
-    g.restore();
-
+    const jx = (Math.random() - 0.5) * shake;
+    const jy = (Math.random() - 0.5) * shake;
+    const inScene = (draw: () => void): void => {
+      g.save();
+      g.translate(jx, jy - this.pan);
+      g.translate(this.rx, 430);
+      g.scale(this.zoom, this.zoom);
+      g.translate(-this.rx, -430);
+      draw();
+      g.restore();
+    };
+    inScene(() => { this.stage(w, o, y, pose); this.fx.draw(g); });
     this.weather(w, dt, o.stage);
     this.grade(w);
-    if (o.stage !== 'title') this.lids(w, dt);
+    // Pings go on after the grade, so they are at full brightness from the moment they come into view.
+    inScene(() => {
+      if (this.frame && !w.ended) for (const t of w.trains) this.art.pings(g, t, this.frame, T.ROOF[t.track]);
+      this.tags(w, o, y);
+    });
+    if (o.stage !== 'title') this.lids(w, dt, y);
+    if (o.stage !== 'title' && !(w.sleeping && w.sleepT < T.WAKE_AT + 0.4)) this.placard(w, dt);
     if (o.stage === 'play' && !(w.sleeping && w.sleepT < T.WAKE_AT + 0.4)) this.hud(w, o, dt);
   }
 
@@ -344,6 +392,7 @@ export class Renderer {
     const lead = w.sleeping || w.ended ? 0 : w.runSpeed * w.pace * o.lead;
     const drift = w.ended ? this.endT * this.endT * 150 + this.endT * 60 : 0;
     const f: TrainFrame = { rx: this.rx - lead, right, time: this.time, now: w.time, near: false };
+    this.frame = f;
     const mine = w.on;
     const frame = (t: Train): TrainFrame => (w.ended && t !== mine ? { ...f, rx: f.rx + drift } : f);
 
@@ -393,6 +442,8 @@ export class Renderer {
     }
     this.art.reel(g, f, roof, w.ended ? w.odo - drift : w.odo * 1.0 + lead - this.rx, w.reelTitles, w.onReel ? 1 : 0);
 
+    if (span) only(span[0], span[1], () => bridgeShade(g, this.ground, right, low0));
+    if (!w.grounded && !w.ended && y > 446) this.catchLight(roof, T.clamp((y - 446) / 110));
     if (w.onReel && !w.ended) {
       g.save();
       g.globalCompositeOperation = 'lighter';
@@ -410,9 +461,87 @@ export class Renderer {
       g.beginPath(); g.ellipse(this.rx, under + 1, 20, 3.4, 0, 0, 7); g.fill();
     }
     if (!w.sleeping || w.sleepT > T.WAKE_AT) this.runner.draw(g, this.rx, y, pose, w.odo / 33, o.scarf, this.glow, w.ended ? 0.15 : 0.32);
-    if (span) only(span[0], span[1], () => bridgeFront(g, this.ground, right, low0));
     if (o.touch && o.stage === 'play' && this.view.h > 900) this.thumbs(w);
-    if (o.prompt && !w.sleeping && !(w.launched && w.vy < -500)) this.promptTag(o.prompt, this.rx + 34, y - 108, w.on?.kind === 'sleeper');
+  }
+
+  /** The feed reaches up for you before you land on it. */
+  private catchLight(roof: number, k: number): void {
+    const g = this.g;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const up = g.createLinearGradient(0, roof - 210, 0, roof);
+    up.addColorStop(0, rgba(C.violet, 0));
+    up.addColorStop(1, rgba(C.violet, 0.6 * k));
+    g.fillStyle = up;
+    g.beginPath(); g.moveTo(this.rx - 60, roof - 210); g.lineTo(this.rx + 60, roof - 210); g.lineTo(this.rx + 190, roof); g.lineTo(this.rx - 190, roof); g.fill();
+    g.restore();
+  }
+
+  /** Dims the scenery and lights the edge of the screen the Sleeper is coming from. */
+  private quiet(ahead: number, coming: boolean): void {
+    if (this.hush < 0.01) return;
+    const { g, view: v } = this;
+    g.fillStyle = rgba('#050A1C', 0.62 * this.hush);
+    g.fillRect(0, v.top, v.w, v.h);
+    if (!coming) return;
+    const x = Math.min(v.w, this.rx + ahead);
+    const glow = g.createLinearGradient(x - 420, 0, x + 40, 0);
+    glow.addColorStop(0, rgba(C.blue, 0));
+    glow.addColorStop(1, rgba(C.blue, 0.34 * this.hush));
+    g.fillStyle = glow;
+    g.fillRect(x - 420, v.top, v.w - x + 420, v.h);
+  }
+
+  /** Everything the game says next to the runner. Drawn over the scene and under the eyelids. */
+  private tags(w: World, o: FrameOptions, y: number): void {
+    if (o.stage !== 'play' || w.sleeping) return;
+    const g = this.g;
+    if (o.teach) {
+      const first = w.trains.find((t) => t.id === 1);
+      const car = first?.cars[2];
+      const ping = car?.hazards[0];
+      const x = car && ping ? this.rx + car.x + ping.at : -999;
+      if (x > -200 && x < this.view.w + 200) {
+        // A sign hung on the line, with its arrow over the exact spot to leave the roof.
+        const at = x - 86;
+        g.font = font(36, 800);
+        const wide = g.measureText(o.teach.jump).width + 40;
+        g.fillStyle = '#04050C';
+        g.fillRect(at - wide / 2 + 12, 128, 4, 100); g.fillRect(at + wide / 2 - 16, 128, 4, 100);
+        g.fillStyle = C.paper;
+        g.beginPath(); g.roundRect(at - wide / 2, 220, wide, 56, 6); g.fill();
+        g.fillStyle = C.ink;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(o.teach.jump, at, 250);
+        const bob = Math.sin(this.time * 9) * 4;
+        g.fillStyle = C.paper;
+        g.beginPath(); g.moveTo(at - 13, 352 + bob); g.lineTo(at, 334 + bob); g.lineTo(at + 13, 352 + bob); g.fill();
+        g.fillRect(at - 3.5, 350 + bob, 7, 34);
+      }
+    }
+    if (o.choice && w.launched && !w.diving && w.vy > -760) {
+      this.arrowTag(o.choice.up, this.rx + 44, y - 62, -1);
+      this.arrowTag(o.choice.down, this.rx + 44, y + 34, 1);
+    } else if (o.prompt) this.promptTag(o.prompt, this.rx + 34, y - 108, w.on?.kind === 'sleeper');
+  }
+
+  private arrowTag(text: string, x: number, y: number, dir: number): void {
+    const g = this.g;
+    g.font = font(25, 700);
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    const w = g.measureText(text).width + 54;
+    g.fillStyle = C.paper;
+    g.beginPath(); g.roundRect(x, y - 19, w, 38, 6); g.fill();
+    g.fillStyle = C.ink;
+    g.fillText(text, x + 40, y + 1.5);
+    g.save();
+    g.translate(x + 21, y);
+    g.rotate(dir * 0.6);
+    g.fillRect(-10, -2, 13, 4);
+    g.beginPath(); g.moveTo(2, -7); g.lineTo(12, 0); g.lineTo(2, 7); g.fill();
+    g.restore();
   }
 
   private roofBelow(w: World): number {
@@ -442,7 +571,7 @@ export class Renderer {
   /** `below` keeps the tag off the Sleeper's hatch signs. */
   private promptTag(text: string, x: number, y0: number, below = false): void {
     const g = this.g;
-    const y = below ? y0 + 178 : y0;
+    const y = below ? y0 + 226 : y0;
     g.font = font(below ? 29 : 25, 700);
     g.textAlign = 'left';
     g.textBaseline = 'middle';
@@ -450,7 +579,7 @@ export class Renderer {
     g.fillStyle = C.paper;
     g.beginPath(); g.roundRect(x, y - 19, w, 38, 6); g.fill();
     g.beginPath();
-    if (below) { g.moveTo(x + 10, y - 18); g.lineTo(x - 6, y - 34); g.lineTo(x + 28, y - 18); } else { g.moveTo(x + 10, y + 18); g.lineTo(x - 6, y + 32); g.lineTo(x + 28, y + 18); }
+    if (below) { g.moveTo(x + 10, y - 18); g.lineTo(x - 4, y - 44); g.lineTo(x + 28, y - 18); } else { g.moveTo(x + 10, y + 18); g.lineTo(x - 6, y + 32); g.lineTo(x + 28, y + 18); }
     g.fill();
     g.fillStyle = C.ink;
     g.fillText(text, x + 14, y + 1.5);
@@ -497,6 +626,14 @@ export class Renderer {
       g.fillStyle = rgba(C.violet, 0.1);
       g.fillRect(0, v.top, v.w, v.h);
     }
+    if (w.ended && !w.stats.sleptMinutes) {
+      // Nobody slept, so the sunrise doesn't get to be beautiful.
+      g.save();
+      g.globalCompositeOperation = 'saturation';
+      g.fillStyle = `rgba(110,110,110,${0.78 * T.smooth(this.endT / 1.5)})`;
+      g.fillRect(0, v.top, v.w, v.h);
+      g.restore();
+    }
     if (this.fx.flash > 0 && !this.calm) {
       g.save();
       g.globalCompositeOperation = 'lighter';
@@ -509,36 +646,47 @@ export class Renderer {
 
   /* ---------- eyelids ---------- */
 
-  private lids(w: World, dt: number): void {
+  /**
+   * Tired eyes threaten and never blind you. The lids stop at a band that always holds
+   * both roofs, the runner and the next car's length of air. Only sleep closes them.
+   */
+  private lids(w: World, dt: number, y: number): void {
     const { g, view: v } = this;
-    let target: number;
-    if (w.ended) target = 0;
-    else if (w.sleeping) target = w.sleepT < T.WAKE_AT + 0.25 ? 1 : 0;
-    else {
-      const f = w.fatigue;
-      target = T.smooth((f - 0.34) / 0.66) * 0.56;
+    const f = w.fatigue;
+    let target = 0;
+    if (!w.ended && !w.sleeping) {
+      target = T.smooth((f - 0.34) / 0.66) * (0.86 + 0.05 * Math.sin(this.time * 1.4));
       this.blinkIn -= dt;
-      if (this.blinkIn <= 0 && f > 0.55) { this.blink = f > 0.92 ? 0.42 : 0.24; this.blinkIn = T.lerp(5.5, 2.4, (f - 0.55) / 0.45) * (0.7 + Math.random() * 0.6); }
-      if (this.blink > 0) { this.blink -= dt; target = Math.max(target, f > 0.92 ? 0.94 : 0.84); }
+      if (this.blinkIn <= 0 && f > 0.55) { this.blink = f > 0.92 ? 0.34 : 0.22; this.blinkIn = T.lerp(5.5, 2.6, (f - 0.55) / 0.45) * (0.7 + Math.random() * 0.6); }
+      if (this.blink > 0) { this.blink -= dt; target = 1; }
     }
-    this.lid += (target - this.lid) * Math.min(1, dt * (w.sleeping ? (target ? 7 : 3.4) : this.blink > 0 ? 20 : 7));
+    const shut = w.sleeping && w.sleepT < T.WAKE_AT + 0.25 ? 1 : 0;
+    this.lid += (target - this.lid) * Math.min(1, dt * (this.blink > 0 ? 18 : 7));
+    this.shut += (shut - this.shut) * Math.min(1, dt * (shut ? 7 : 3.4));
     const k = this.lid;
-    if (k < 0.012) return;
+    if (k < 0.012 && this.shut < 0.012) return;
+
+    const onScreen = (at: number) => 430 + (at - 430) * this.zoom - this.pan;
+    const bandTop = Math.min(onScreen(T.ROOF[0]) - 104, onScreen(y) - 84);
+    const bandBottom = Math.max(onScreen(T.ROOF[1]) + 108, onScreen(y) + (w.onReel ? 96 : 40));
+    this.band = [bandTop, bandBottom];
     const mid = 400 - this.pan * 0.5;
-    const upper = v.top + (mid - v.top) * k * 1.04;
-    const lower = v.bottom - (v.bottom - mid) * k * 0.98;
-    const arc = (1 - k) * 90 + 26;
+    const upper = T.lerp(v.top + (bandTop - v.top) * k, mid + 8, this.shut);
+    const lower = T.lerp(v.bottom - (v.bottom - bandBottom) * k, mid - 8, this.shut);
+    const arc = (1 - this.shut) * 80;
+    // A blink dims the band for a moment. It stays readable.
+    if (this.shut < 0.5 && this.blink > 0) { g.fillStyle = 'rgba(4,5,12,.3)'; g.fillRect(0, bandTop - 40, v.w, bandBottom - bandTop + 80); }
     for (let i = 4; i >= 0; i--) {
-      g.globalAlpha = i === 0 ? 1 : 0.24;
+      g.globalAlpha = i === 0 ? 1 : 0.26;
       g.fillStyle = '#04050C';
-      const soft = i * 11 * (1.3 - k);
+      const soft = (4 - i) * 12 * (1 - this.shut);
       g.beginPath();
-      g.moveTo(-10, v.top - 10); g.lineTo(-10, upper + soft + arc * 0.5);
-      g.quadraticCurveTo(v.w / 2, upper + soft - arc * (k > 0.97 ? -0.2 : 1), v.w + 10, upper + soft + arc * 0.5);
+      g.moveTo(-10, v.top - 10); g.lineTo(-10, upper - soft);
+      g.quadraticCurveTo(v.w / 2, upper - soft - arc, v.w + 10, upper - soft);
       g.lineTo(v.w + 10, v.top - 10); g.fill();
       g.beginPath();
-      g.moveTo(-10, v.bottom + 10); g.lineTo(-10, lower - soft - arc * 0.35);
-      g.quadraticCurveTo(v.w / 2, lower - soft + arc * (k > 0.97 ? -0.3 : 0.7), v.w + 10, lower - soft - arc * 0.35);
+      g.moveTo(-10, v.bottom + 10); g.lineTo(-10, lower + soft);
+      g.quadraticCurveTo(v.w / 2, lower + soft + arc * 0.7, v.w + 10, lower + soft);
       g.lineTo(v.w + 10, v.bottom + 10); g.fill();
     }
     g.globalAlpha = 1;
@@ -615,29 +763,6 @@ export class Renderer {
     g.fillText(o.live ? 'DISPATCHER: GEMINI LIVE' : 'DISPATCHER: LOCAL', x + 16, ly + 1);
     g.globalAlpha = 1;
 
-    if (this.sign) {
-      const s = this.sign;
-      s.t += dt;
-      if (s.t > 3.6) this.sign = null;
-      else if (s.t > 0) {
-        const inn = T.smooth(s.t / 0.35);
-        const out = T.smooth((s.t - 3.1) / 0.45);
-        const h = Math.min(64, (v.w - 80) / (s.text.length * 0.7));
-        const fw = flapWidth(s.text, h);
-        const cx = v.w / 2;
-        const yy = v.top + (tall ? v.h * 0.27 : 84) - (1 - inn) * 120 - out * 220;
-        g.fillStyle = '#04050C';
-        g.fillRect(cx - fw * 0.36, yy - 300, 5, 300);
-        g.fillRect(cx + fw * 0.36 - 5, yy - 300, 5, 300);
-        g.fillStyle = 'rgba(6,8,20,.94)';
-        g.beginPath(); g.roundRect(cx - fw / 2 - 16, yy - 14, fw + 30, h + 58, 6); g.fill();
-        drawFlaps(g, s.text, cx - fw / 2, yy, h, s.t - 0.25, C.paper, '', this.scale);
-        g.font = font(23, 600);
-        g.textAlign = 'center';
-        g.fillStyle = '#AEB6E0';
-        g.fillText(`NOW PASSING, ${s.sub}`, cx, yy + h + 29);
-      }
-    }
     if (this.caption && !w.sleeping) {
       const c = this.caption;
       if (!this.sign) c.t += dt;
@@ -655,6 +780,52 @@ export class Renderer {
       g.fillText('YOU NEED THE BLUE TRAIN', v.w / 2, v.bottom - (tall ? v.h * 0.16 : 22));
       g.globalAlpha = 1;
     }
+  }
+
+  private placard(w: World, dt: number): void {
+    const s = this.sign;
+    if (!s) return;
+    const { g, view: v } = this;
+    const tall = v.h > 900;
+    s.t += dt;
+    if (s.t > (w.ended ? 5.5 : 3.6)) { this.sign = null; return; }
+    if (s.t <= 0) return;
+    const inn = T.smooth(s.t / 0.35);
+    const out = T.smooth((s.t - (w.ended ? 5 : 3.1)) / 0.45);
+    // At dawn the numbers take the right side, so the sign hangs over the sunrise.
+    const cx = w.ended && !tall ? v.w * 0.27 : v.w / 2;
+    const room = w.ended && !tall ? v.w * 0.46 : v.w - 80;
+    const h = Math.min(s.blue || w.ended ? 72 : 64, room / (s.text.length * 0.7));
+    g.font = font(23, 600);
+    const sub = Math.min(1, (room - 20) / g.measureText(s.sub).width);
+    const fw = Math.max(flapWidth(s.text, h), g.measureText(s.sub).width * sub);
+    const yy = v.top + (tall ? (w.ended ? 34 : v.h * 0.27) : w.ended ? 40 : 84) - (1 - inn) * 120 - out * 260;
+    g.fillStyle = '#04050C';
+    g.fillRect(cx - fw * 0.36, yy - 300, 5, 300);
+    g.fillRect(cx + fw * 0.36 - 5, yy - 300, 5, 300);
+    g.fillStyle = s.blue ? '#0E2347' : 'rgba(6,8,20,.94)';
+    g.beginPath(); g.roundRect(cx - fw / 2 - 18, yy - 14, fw + 34, h + 58, 6); g.fill();
+    if (s.blue) { g.fillStyle = C.blue; g.fillRect(cx - fw / 2 - 18, yy + h + 40, fw + 34, 4); }
+    const tw = flapWidth(s.text, h);
+    drawFlaps(g, s.text, cx - tw / 2, yy, h, s.t - 0.25, s.blue ? C.blueHot : w.ended ? C.amberHot : C.paper, '', this.scale);
+    g.save();
+    g.translate(cx, yy + h + 27);
+    g.scale(sub, 1);
+    g.font = font(23, 600);
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = s.blue ? C.blueHot : '#AEB6E0';
+    g.fillText(s.sub, 0, 0);
+    g.restore();
+  }
+
+  /** For the tests: where each live ping is on the canvas, and the band that must stay open. */
+  probe(w: World): { pings: [number, number][]; band: [number, number]; rx: number; scale: number } {
+    const at = (x: number, y: number): [number, number] => [
+      (this.rx + (x - this.rx) * this.zoom) * this.scale, (430 + (y - 430) * this.zoom - this.pan - this.view.top) * this.scale];
+    const pings = w.trains.flatMap((t) => t.cars.flatMap((c) => c.hazards.filter((h) => !h.hit).map((h) => at(this.rx + c.x + h.at, T.ROOF[t.track] + c.dip - 21))))
+      .filter(([x]) => x > 20 && x < this.canvas.width - 20);
+    return { pings, band: [(this.band[0] - this.view.top) * this.scale, (this.band[1] - this.view.top) * this.scale], rx: this.rx * this.scale, scale: this.scale };
   }
 
   private speak(shown: string, full: string, alpha: number, tall: boolean): void {
