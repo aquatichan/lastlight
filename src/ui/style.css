@@ -88,8 +88,13 @@ textarea:focus-visible { outline: none; background: #171d3c; }
   #title .start { align-self: stretch; margin: 0 -8px; padding: 16px; }
   #title .buttons > * { flex: 1 1 auto; }
   .controls { font-size: 19px; }
-  #ending { align-items: flex-end; padding: 12px; }
-  .morning { width: 100%; padding: 20px; gap: 12px; }
+  #ending { align-items: flex-start; padding: 12px; }
+  /* Sits at the bottom, but the top can always be scrolled to. */
+  .morning { width: 100%; margin-top: auto; padding: 16px 18px; gap: 9px; }
+  .morning #sum { padding-right: 0; }
+  .morning #note { font-size: 21px; }
+  .morning #because { font-size: 18px; }
+  .morning .primary, .morning .ghost { min-height: 46px; }
   .morning .primary { flex: 1 1 100%; }
   .morning .ghost { flex: 1; padding: 0 10px; }
   #plate { align-items: start; }
@@ -125,6 +130,11 @@ textarea:focus-visible { outline: none; background: #171d3c; }
   #plate-form #board { grid-column: 2; grid-row: 1 / span 5; margin-top: 52px; }
   #noticed ul { font-size: 17px; } #noticed h3 { font-size: 16px; }
   #sum { font-size: 19px; } #sum strong { font-size: 28px; }
+}
+/* Short phones: the counts reach the mute button, so they leave it room. */
+@media (max-width: 620px) and (max-height: 760px) and (max-aspect-ratio: 1/1) {
+  .morning #tally { width: calc(100% - 48px); }
+  .morning .ghost { font-size: 19px; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .morning, #sum .rest { animation: none; } .primary, .ghost { transition: none; } }
 

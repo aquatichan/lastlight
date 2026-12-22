@@ -304,7 +304,7 @@ function count(el: HTMLElement, from: number, to: number, ms: number, alive: () 
 }
 
 function manifest(w: World): Node[] {
-  const room = innerHeight < 520 ? 4 : 7;
+  const room = innerHeight < 520 || (innerWidth < 620 && innerHeight < 760) ? 4 : 7;
   const { shipped, half, chosen } = w.stats;
   const waited = [...new Set(chosen)].filter((l) => shipped.includes(l) || half.includes(l));
   const names = [...waited, ...[...half, ...shipped].filter((l) => !waited.includes(l)).reverse()];
