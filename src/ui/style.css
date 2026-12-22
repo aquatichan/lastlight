@@ -131,6 +131,8 @@ textarea:focus-visible { outline: none; background: #171d3c; }
   #noticed ul { font-size: 17px; } #noticed h3 { font-size: 16px; }
   #sum { font-size: 19px; } #sum strong { font-size: 28px; }
 }
+/* Full HD and up: big enough to read in a video. */
+@media (min-width: 1600px) and (min-height: 860px) { .morning, #plate-form { zoom: 1.35; } }
 /* Short phones: the counts reach the mute button, so they leave it room. */
 @media (max-width: 620px) and (max-height: 760px) and (max-aspect-ratio: 1/1) {
   .morning #tally { width: calc(100% - 48px); }

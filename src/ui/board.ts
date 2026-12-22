@@ -32,7 +32,7 @@ export class Board {
     tick();
   }
   private fit(w: number, h: number): number {
-    const css = this.el.clientWidth || w;
+    const css = this.el.getBoundingClientRect().width || w;
     const s = (css / w) * Math.min(2, window.devicePixelRatio || 1);
     this.el.width = Math.round(w * s);
     this.el.height = Math.round(h * s);
