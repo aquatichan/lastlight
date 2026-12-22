@@ -40,7 +40,8 @@ export type Mark = 'ship' | 'sleep' | 'reel';
 
 const PASSED = 0;
 const LEFT = 1;
-const SHIPPED = 2;
+const LATE = 2;
+const SHIPPED = 3;
 /** Where the first ping of every night waits. */
 const FIRST_PING = 500;
 const FALL_LINE = T.ROOF[1] + 14;
@@ -80,8 +81,8 @@ export class World {
 
   readonly marks: Mark[] = [];
   readonly stats: NightStats = {
-    shipped: [], abandoned: [], letGo: 0, trips: 0, reelSeconds: 0, reelFalls: 0, sleptMinutes: 0, chosen: [], score: 0,
-    byKind: { quick: { shipped: 0, abandoned: 0, passed: 0 }, local: { shipped: 0, abandoned: 0, passed: 0 }, long: { shipped: 0, abandoned: 0, passed: 0 } },
+    shipped: [], late: [], abandoned: [], letGo: 0, trips: 0, reelSeconds: 0, reelFalls: 0, sleptMinutes: 0, chosen: [], score: 0,
+    byKind: { quick: { shipped: 0, late: 0, abandoned: 0, passed: 0 }, local: { shipped: 0, late: 0, abandoned: 0, passed: 0 }, long: { shipped: 0, late: 0, abandoned: 0, passed: 0 } },
   };
 
   private rng: Rng;
@@ -332,15 +333,17 @@ export class World {
     if (old && old.fate >= fate) return;
     this.fates.set(label, { kind, fate });
     const s = this.stats;
+    s.late = s.late.filter((l) => l !== label);
+    s.abandoned = s.abandoned.filter((l) => l !== label);
     if (fate === SHIPPED) s.shipped.push(label);
+    if (fate === LATE) s.late.push(label);
     if (fate === LEFT) s.abandoned.push(label);
-    else s.abandoned = s.abandoned.filter((l) => l !== label);
-    const zero = (): KindTally => ({ shipped: 0, abandoned: 0, passed: 0 });
+    const zero = (): KindTally => ({ shipped: 0, late: 0, abandoned: 0, passed: 0 });
     s.byKind = { quick: zero(), local: zero(), long: zero() };
     s.letGo = 0;
     for (const f of this.fates.values()) {
-      s.byKind[f.kind][f.fate === SHIPPED ? 'shipped' : f.fate === LEFT ? 'abandoned' : 'passed']++;
-      if (f.fate !== SHIPPED) s.letGo++;
+      s.byKind[f.kind][(['passed', 'abandoned', 'late', 'shipped'] as const)[f.fate]!]++;
+      if (f.fate < LATE) s.letGo++;
     }
   }
 
@@ -493,9 +496,10 @@ export class World {
     this.combo++;
     const points = Math.round((train.spec.stake * 100 * portion * (1 + 0.25 * Math.min(8, this.combo - 1)) * (train.pinned ? 3 : 1)) / 10) * 10;
     this.score += points;
-    this.settleFate(train.spec.label, train.kind, SHIPPED);
+    const full = portion > 0.99;
+    this.settleFate(train.spec.label, train.kind, full ? SHIPPED : LATE);
     this.marks.push('ship');
-    this.events.push({ type: 'ship', train, points, combo: this.combo, full: portion > 0.99 });
+    this.events.push({ type: 'ship', train, points, combo: this.combo, full });
   }
 
   gravity(vy: number, held: boolean): number {

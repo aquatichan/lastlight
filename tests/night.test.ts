@@ -99,15 +99,23 @@ describe('a generated night', () => {
 
   it('counts trains, not trips: every name lands in one column', () => {
     for (const s of seeds.slice(0, 10)) {
+      const whole = new Set<string>();
       const seen = new Set<string>();
-      const { w } = play(tonightPlan(s), s, { sleeps: s % 2 === 0, upper: 0.4 }, (n) => { for (const t of n.trains) if (t.kind !== 'sleeper') seen.add(t.spec.label); });
-      const { shipped, letGo, abandoned, byKind } = w.stats;
+      const { w } = play(tonightPlan(s), s, { sleeps: s % 2 === 0, upper: 0.4 }, (n) => {
+        for (const t of n.trains) if (t.kind !== 'sleeper') seen.add(t.spec.label);
+        for (const e of n.events) if (e.type === 'ship' && e.train.cars.every((c) => c.engine || c.cleared)) whole.add(e.train.spec.label);
+      });
+      const { shipped, late, letGo, abandoned, byKind } = w.stats;
+      expect(late.filter((l) => shipped.includes(l) || abandoned.includes(l))).toEqual([]);
       expect(new Set(shipped).size).toBe(shipped.length);
       expect(abandoned.filter((l) => shipped.includes(l))).toEqual([]);
       const by = Object.values(byKind);
       expect(by.reduce((n, k) => n + k.shipped, 0)).toBe(shipped.length);
+      expect(by.reduce((n, k) => n + k.late, 0)).toBe(late.length);
       expect(by.reduce((n, k) => n + k.abandoned + k.passed, 0)).toBe(letGo);
-      for (const l of shipped) expect(seen.has(l)).toBe(true);
+      // The board uses the words the game used at the time: only a whole ride is SHIPPED.
+      expect([...shipped].sort()).toEqual([...whole].sort());
+      for (const l of [...shipped, ...late]) expect(seen.has(l)).toBe(true);
     }
   });
 

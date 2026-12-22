@@ -21,10 +21,13 @@ export interface NightPlan {
   because: string;
 }
 
-export interface KindTally { shipped: number; abandoned: number; passed: number }
+export interface KindTally { shipped: number; late: number; abandoned: number; passed: number }
 
 export interface NightStats {
+  /** Ridden from the tail to the engine. */
   shipped: string[];
+  /** Joined partway and still taken to the engine. */
+  late: string[];
   abandoned: string[];
   letGo: number;
   trips: number;
@@ -141,13 +144,13 @@ export function parseRequest(raw: unknown): DispatchRequest | null {
   const by = isObject(s.byKind) ? s.byKind : {};
   const tally = (k: Kind): KindTally => {
     const t = isObject(by[k]) ? by[k] : {};
-    return { shipped: count(t.shipped), abandoned: count(t.abandoned), passed: count(t.passed) };
+    return { shipped: count(t.shipped), late: count(t.late), abandoned: count(t.abandoned), passed: count(t.passed) };
   };
   return {
     mode: raw.mode,
     ...(plate ? { plate } : {}),
     stats: {
-      shipped: labels(s.shipped), abandoned: labels(s.abandoned), chosen: labels(s.chosen),
+      shipped: labels(s.shipped), late: labels(s.late), abandoned: labels(s.abandoned), chosen: labels(s.chosen),
       letGo: count(s.letGo), trips: count(s.trips), reelSeconds: count(s.reelSeconds), reelFalls: count(s.reelFalls),
       sleptMinutes: count(s.sleptMinutes), score: count(s.score),
       byKind: { quick: tally('quick'), local: tally('local'), long: tally('long') },

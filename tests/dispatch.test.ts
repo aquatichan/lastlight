@@ -4,8 +4,8 @@ import { fallbackPlan, parsePlate } from '../shared/director.js';
 import { LIMITS, validatePlan, type NightStats } from '../shared/schema.js';
 
 const stats: NightStats = {
-  shipped: ['HACKATHON'], abandoned: ['COMMON APP'], letGo: 9, trips: 1, reelSeconds: 2, reelFalls: 1, sleptMinutes: 75, chosen: ['FAFSA'], score: 900,
-  byKind: { quick: { shipped: 1, abandoned: 0, passed: 1 }, local: { shipped: 0, abandoned: 0, passed: 2 }, long: { shipped: 0, abandoned: 1, passed: 1 } },
+  shipped: ['HACKATHON'], late: ['LAUNDRY'], abandoned: ['COMMON APP'], letGo: 9, trips: 1, reelSeconds: 2, reelFalls: 1, sleptMinutes: 75, chosen: ['FAFSA'], score: 900,
+  byKind: { quick: { shipped: 1, late: 0, abandoned: 0, passed: 1 }, local: { shipped: 0, late: 0, abandoned: 0, passed: 2 }, long: { shipped: 0, late: 0, abandoned: 1, passed: 1 } },
 };
 const good = {
   trains: Array.from({ length: 6 }, (_, i) => ({ label: `Task ${i}`, kind: 'local', urgency: 2, stake: 3 })),
@@ -143,7 +143,7 @@ describe('fallback director', () => {
       const plan = fallbackPlan({ mode: 'build', plate });
       expect(validatePlan(plan, 'build'), plate).toEqual(plan);
     }
-    for (const s of [stats, { ...stats, sleptMinutes: 0 }, { ...stats, reelSeconds: 30 }, { ...stats, trips: 9, byKind: { ...stats.byKind, long: { shipped: 0, abandoned: 0, passed: 0 } } }]) {
+    for (const s of [stats, { ...stats, sleptMinutes: 0 }, { ...stats, reelSeconds: 30 }, { ...stats, trips: 9, byKind: { ...stats.byKind, long: { shipped: 0, late: 0, abandoned: 0, passed: 0 } } }]) {
       expect(validatePlan(fallbackPlan({ mode: 'adapt', stats: s }), 'adapt')).not.toBeNull();
       expect(validatePlan(fallbackPlan({ mode: 'note', stats: s }), 'note')).not.toBeNull();
     }

@@ -89,23 +89,25 @@ export class Board {
   }
 
   tally(items: [string, string][]): void {
-    items.forEach(([name, value], i) => this.set(name, value, 0.25 + i * 0.4));
+    items.forEach(([name, value], i) => this.set(name, value, 0.25 + i * 0.35));
     this.onFlip(10);
-    const colors = [C.amberHot, C.blueHot, C.paper];
+    const colors = [C.amberHot, C.amber, C.paper, C.blueHot];
     this.paint = () => {
-      const h = 66;
-      const s = this.fit(520, 104);
+      const h = 60;
+      const s = this.fit(520, 98);
       const g = this.g;
+      g.font = font(23, 600);
+      const wide = items.map(([name, value]) => Math.max(g.measureText(name).width + 4, value.length * h * 0.67));
+      const gap = Math.min(44, (520 - wide.reduce((a, b) => a + b, 0)) / Math.max(1, items.length - 1));
       let x = 0;
-      const gap = (520 - items.reduce((n, [, v]) => n + v.length * h * 0.67, 0)) / Math.max(1, items.length - 1);
-      items.forEach(([name, value], i) => {
+      items.forEach(([name], i) => {
         this.flaps(name, x, 0, h, colors[i]!, s);
         g.font = font(23, 600);
         g.textAlign = 'left';
         g.textBaseline = 'alphabetic';
         g.fillStyle = '#AEB6E0';
-        g.fillText(name, x + 2, 94);
-        x += value.length * h * 0.67 + Math.min(gap, 70);
+        g.fillText(name, x + 2, 88);
+        x += wide[i]! + gap;
       });
     };
     this.run();

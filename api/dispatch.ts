@@ -75,12 +75,13 @@ function describe(s: NightStats): string {
   const long = s.byKind.long;
   return [
     `They finished ${list(s.shipped, 'nothing')}.`,
+    s.late.length ? `They came late to these and did only the last part: ${list(s.late, '')}.` : '',
     `They left these halfway: ${list(s.abandoned, 'none')}.`,
     s.chosen.length ? `They chose to sleep beside ${list(s.chosen, '')}, and each was still there when they woke.` : '',
     slept,
     s.trips ? `They stumbled over notifications ${times(s.trips)}.` : 'They never stumbled over a notification.',
     s.reelFalls ? `They fell into the feed ${times(s.reelFalls)} and spent ${Math.round(s.reelSeconds)} seconds there.` : 'They stayed out of the feed.',
-    `Of the long jobs, they finished ${long.shipped} and left ${long.abandoned + long.passed}.`,
+    `Of the long jobs, they finished ${long.shipped}, came late to ${long.late} and left ${long.abandoned + long.passed}.`,
   ].filter(Boolean).join('\n');
 }
 
