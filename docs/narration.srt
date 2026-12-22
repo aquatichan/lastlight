@@ -1,0 +1,99 @@
+1
+00:00:00,300 --> 00:00:03,663
+Every night, while I'm asleep, something expires.
+
+2
+00:00:03,663 --> 00:00:06,614
+An application. A hackathon. A scholarship.
+
+3
+00:00:06,914 --> 00:00:11,352
+So I stay up to catch it, and the feed eats the hours I saved.
+
+4
+00:00:12,052 --> 00:00:13,481
+This is REDEYE.
+
+5
+00:00:13,781 --> 00:00:17,258
+Every deadline is a train, and they all leave tonight.
+
+6
+00:00:17,958 --> 00:00:19,537
+You run along the roofs.
+
+7
+00:00:19,837 --> 00:00:22,461
+Ride one to the engine, and you ship it.
+
+8
+00:00:22,761 --> 00:00:25,897
+Take too long, and the cars let go behind you.
+
+9
+00:00:26,597 --> 00:00:28,538
+Fall, and the feed catches you.
+
+10
+00:00:28,838 --> 00:00:30,673
+It even pays you a little.
+
+11
+00:00:30,973 --> 00:00:34,280
+But down here, the clock runs four times faster.
+
+12
+00:00:34,980 --> 00:00:37,902
+The night has a Dispatcher, and it's Gemini.
+
+13
+00:00:38,202 --> 00:00:40,965
+It reads what I shipped and what I dropped,
+
+14
+00:00:40,965 --> 00:00:43,408
+then plans the last stretch around it.
+
+15
+00:00:43,708 --> 00:00:47,471
+If Gemini can't answer, a local dispatcher steps in,
+
+16
+00:00:47,471 --> 00:00:49,425
+and the night keeps moving.
+
+17
+00:00:50,125 --> 00:00:51,853
+Then the blue train comes.
+
+18
+00:00:52,153 --> 00:00:55,609
+Pick one thing, and close your eyes. The others leave.
+
+19
+00:00:55,909 --> 00:00:58,892
+When you wake up, the one you picked is still there,
+
+20
+00:00:58,892 --> 00:01:00,154
+and you can run again.
+
+21
+00:01:00,454 --> 00:01:02,204
+Here, sleep is a move.
+
+22
+00:01:02,904 --> 00:01:05,003
+You can type in your own list, too,
+
+23
+00:01:05,003 --> 00:01:08,002
+and the Dispatcher builds the whole night from it.
+
+24
+00:01:08,702 --> 00:01:12,180
+At six, the sun comes up, and there's a note waiting.
+
+25
+00:01:12,880 --> 00:01:14,202
+One more night?

@@ -20,7 +20,7 @@ The repository keeps the name of the first concept, LASTLIGHT.
 
 It's 11:48 PM. Every opportunity is a train leaving now, and you run along the roofs. A night takes a little over two minutes.
 
-You ship a train by reaching its engine. The whistle launches you, and you pick the next train in the air. Red trains uncouple behind you. Notifications trip you. If you fall, the Reel train catches you and pays a little, while the clock runs four times faster.
+You ship a train by riding it from the tail to the engine. Join partway and it's caught late, for fewer points. The whistle launches you, and you pick the next train in the air. Red trains uncouple behind you. Notifications trip you. If you fall, the Reel train catches you and pays a little, while the clock runs four times faster.
 
 You also get tired. Your eyelids close in, your hearing goes dull, and your score is multiplied by 0.4 if you never sleep. The cure is the blue Sleeper. It carries three upcoming trains, and you can dive into one hatch. The other two leave. You wake up beside the one you picked, rested, and it's worth triple.
 
@@ -81,4 +81,4 @@ I built a game about catching everything, and the version that felt right was th
 - Code, art direction, synthesized sound, tests and drafts of this text were made with Claude Code, under my direction.
 - GPT was used for early concept discussion.
 - Gemini generates trains, titles and notes while you play. Text typed into Your Night is sent to Google's Gemini API to do that. This app doesn't store it.
-- The demo video's narration is a synthetic ElevenLabs voice, not a live recording.
+- The demo video's narration is synthetic speech from the open Kokoro-82M model (voice `am_michael`), not a live recording.
