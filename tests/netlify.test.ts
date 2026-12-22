@@ -26,9 +26,9 @@ it('refuses other sites and other methods', async () => {
 
 it("can't be talked out of its rate limit with a fake address", async () => {
   vi.stubEnv('GEMINI_API_KEY', 'k');
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })));
   const reasons: (string | null)[] = [];
   for (let i = 0; i < 15; i++) reasons.push((await post({ 'x-forwarded-for': `1.1.1.${i}` })).headers.get('x-dispatch-reason'));
-  expect(reasons[0]).toBe('upstream_500');
+  expect(reasons[0]).toBe('upstream_403');
   expect(reasons.at(-1)).toBe('rate_limited');
 });

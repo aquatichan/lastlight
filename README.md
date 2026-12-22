@@ -43,7 +43,7 @@ Each reply has one shape: `{ trains: [{ label, kind, urgency, stake }], reel_tit
 
 **The game never waits.** Your Night is playable from a local parser immediately, and Gemini's version replaces it when it lands, even mid-run. The final act is requested as you reach the bridge, one whole place before it's needed.
 
-**The fallback** (`shared/director.ts`) is a rules-based director that returns the same schema through the same validation. It takes over when there is no key, on a timeout (6s), a rate limit, an upstream error or an invalid reply. A lamp under the score says `GEMINI LIVE` or `LOCAL`, and the ending says who wrote the note.
+**The fallback** (`shared/director.ts`) is a rules-based director that returns the same schema through the same validation. A busy Gemini (503) gets two quick retries first. The fallback takes over when there is no key, on a timeout (8s), a rate limit, an upstream error or an invalid reply. A lamp under the score says `GEMINI LIVE` or `LOCAL`, and the ending says who wrote the note.
 
 **Safety.** Replies are validated, clipped and drawn as text, never as HTML. Player text is passed as data, capped at 280 characters, and not stored by this app. Requests are limited per client and per instance, and other origins are refused. If someone types something that sounds like a crisis, the Dispatcher doesn't make a game of it.
 

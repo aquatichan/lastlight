@@ -16,7 +16,7 @@ export async function dispatch(req: DispatchRequest): Promise<Dispatch> {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(req),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) throw new Error(`http_${res.status}`);
     const plan = validatePlan(await res.json(), req.mode);

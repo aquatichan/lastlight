@@ -108,7 +108,7 @@ function buildPlan(plate: string): NightPlan {
   const due = own.filter((s) => s.urgency === 3).length;
   return {
     trains,
-    reel_titles: [clip(`${lead} but make it aesthetic`, LIMITS.title), clip(`how i finished ${lead} in 1 day`, LIMITS.title), ...shuffle(rng, REELS).slice(0, 5)],
+    reel_titles: [clip(`${lead} but make it cute`, LIMITS.title), clip(`i did ${lead} in a day`, LIMITS.title), ...shuffle(rng, REELS).slice(0, 5)],
     line: due > 0 ? `${due} of these can't wait for morning. The rest can.` : `Nothing here is due tonight. It only feels that way.`,
     because: `you listed ${own.length} ${own.length === 1 ? 'thing' : 'things'}, ${due} due by tomorrow`,
   };

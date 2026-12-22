@@ -51,7 +51,7 @@ export function clip(text: string, max: number): string {
   if (text.length <= max) return text;
   const cut = text.slice(0, max + 1);
   const space = cut.lastIndexOf(' ');
-  return (space > max * 0.5 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s,;:\-/&+]+$/, '');
+  return (space >= max * 0.5 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s,;:\-/&+]+$/, '');
 }
 
 export function cleanText(value: unknown, max: number): string {
@@ -82,7 +82,8 @@ export function validatePlan(raw: unknown, mode: DispatchRequest['mode']): Night
     for (const t of raw.trains) {
       if (!isObject(t) || trains.length >= LIMITS.trains) continue;
       const label = cleanLabel(t.label);
-      if (label.length < 2 || seen.has(label)) continue;
+      // Sleep is the Sleeper's job. As a train it would be one more thing to chase.
+      if (label.length < 2 || seen.has(label) || /^(GO TO |GET SOME )?(SLEEP|BED|NAP|BEDTIME)$/.test(label)) continue;
       seen.add(label);
       trains.push({
         label,
@@ -92,10 +93,10 @@ export function validatePlan(raw: unknown, mode: DispatchRequest['mode']): Night
       });
     }
   }
-  const reel_titles = (Array.isArray(raw.reel_titles) ? raw.reel_titles : [])
-    .map((t) => cleanText(t, LIMITS.title).toLowerCase())
-    .filter((t) => t.length > 2)
-    .slice(0, 8);
+  // A title cut off mid-phrase looks broken, so use the ones that fit and clip only if there are too few.
+  const titles = (Array.isArray(raw.reel_titles) ? raw.reel_titles : []).map((t) => cleanText(t, 200).toLowerCase()).filter((t) => t.length > 2);
+  const whole = titles.filter((t) => t.length <= LIMITS.title);
+  const reel_titles = (whole.length >= 3 ? whole : titles.map((t) => clip(t, LIMITS.title))).slice(0, 8);
   const line = cleanText(raw.line, mode === 'note' ? LIMITS.note : LIMITS.line);
   const because = cleanText(raw.because, LIMITS.because);
   if (!line || !because) return null;

@@ -46,6 +46,26 @@ describe('api/dispatch', () => {
     expect(validatePlan(await res.json(), 'adapt')).not.toBeNull();
   });
 
+  it('retries when Gemini is busy, but not when it says no', async () => {
+    const replies = [503, 503, 200];
+    const f = vi.fn(async () => { const status = replies.shift()!; return status === 200 ? gemini(JSON.stringify(good))() : new Response('', { status }); });
+    vi.stubGlobal('fetch', f);
+    expect((await post({ mode: 'build', plate: 'six tasks' })).headers.get('x-dispatch-source')).toBe('gemini');
+    expect(f).toHaveBeenCalledTimes(3);
+    const no = gemini('', 429);
+    vi.stubGlobal('fetch', no);
+    expect((await post({ mode: 'build', plate: 'six tasks' })).headers.get('x-dispatch-reason')).toBe('upstream_429');
+    expect(no).toHaveBeenCalledTimes(1);
+  });
+
+  it('never shows half a word or half a title, or turns sleep into a train', () => {
+    const plan = validatePlan({ ...good, trains: [...good.trains, { label: 'Robotics regional' }, { label: 'Sleep' }],
+      reel_titles: ['one more video', 'just this one', 'ten desks', 'how to build a robot axle out of old forks'] }, 'build')!;
+    expect(plan.trains.map((t) => t.label)).toContain('ROBOTICS');
+    expect(plan.trains.map((t) => t.label)).not.toContain('SLEEP');
+    expect(plan.reel_titles).toEqual(['one more video', 'just this one', 'ten desks']);
+  });
+
   it('falls back without a key and never calls out', async () => {
     vi.stubEnv('GEMINI_API_KEY', '');
     const f = gemini('{}');
