@@ -1,16 +1,29 @@
 # Video storyboard
 
-Two ways to record it. Demo mode plays the whole video by itself. The last section covers recording by hand.
+The finished video is [`redeye-demo.mp4`](redeye-demo.mp4), 1920x1080 at 60 fps. Times on this page are narration times. In the finished file everything is 3.4 seconds later, because of the title card.
+
+## How the finished video was rendered
+
+Screen recording drops frames, so the video was drawn one frame at a time on a pretend clock, with the game's sound rendered on the same clock.
+
+```bash
+npm run dev
+node scripts/render-demo.mjs frames out/frames 0 5088
+node scripts/render-demo.mjs audio out/game.wav
+python3 scripts/mix-demo.py out/game.wav docs/narration.mp3 docs/narration.srt out/mix.wav
+```
+
+ffmpeg then joins the frames and the mix. The mix keeps the game 18 dB under the voice, except on the Sleeper (12 dB) and at dawn (16 dB).
 
 ## Recording with demo mode
 
 1. Open [redeye-gamma.vercel.app/?demo=1](https://redeye-gamma.vercel.app/?demo=1) in Chrome and make the window full screen. 1920x1080 works best. Leave the system's reduced-motion setting off.
 2. Start the screen recorder with tab or system audio on.
-3. Press Space. There is one second of black, and then the clock starts at 0:00.
-4. Don't switch tabs. It runs for about 74 seconds, then holds on the ending. Stop recording around 1:20.
-5. In the editor, put `narration.mp3` at the first frame after the black. `narration.srt` uses the same clock.
+3. Press Space. There is one second of black, then a title card for 3.4 seconds. Narration time 0:00 is when the card goes away.
+4. Don't switch tabs. It ends on a card with the address, about 1:21 on the narration's clock. Stop recording there.
+5. In the editor, put `narration.mp3` at the first frame after the title card. `narration.srt` uses the same clock.
 
-Add `&voice=1` to play the narration along with the game, already mixed. That gives you a finished take from one recording: [redeye-gamma.vercel.app/?demo=1&voice=1](https://redeye-gamma.vercel.app/?demo=1&voice=1). Without it, set the game's sound about 12 dB under the voice.
+Add `&voice=1` to play the narration along with the game, already mixed, and `&captions=1` to show the captions. That gives you a finished take from one recording: [redeye-gamma.vercel.app/?demo=1&voice=1](https://redeye-gamma.vercel.app/?demo=1&voice=1). Without it, set the game's sound about 12 dB under the voice.
 
 R starts over and Escape leaves. Every other key and click is ignored. Nothing is saved, so your own best score and scarves are safe.
 
@@ -18,7 +31,7 @@ R starts over and Escape leaves. Every other key and click is ignored. Nothing i
 
 The nights are real: two fixed seeds, played by the bot from the tests through the same inputs a person has. The plan, the board and the morning note are answers Gemini gave to these exact nights on December 22, 2026. They are stored in [`src/demo/tape.json`](../src/demo/tape.json), so every take is the same. Because they are recorded, the lamp says GEMINI instead of GEMINI LIVE. At 0:44 the lamp goes to LOCAL and the local dispatcher speaks, using what it would have said about the same night.
 
-Three things happen only here: the words on the flap board before the title, the cuts between scenes, and a faster count at the end. Say in the video's description that it uses demo mode with recorded Gemini answers. To show a live answer, record the pickup shot at the bottom of this page.
+Some things happen only here: the title and end cards, the words on the flap board before the title, the cuts between scenes, and a faster count at the end. The YOU NEED THE BLUE TRAIN prompt is left out, because the captions use that space. Say in the video's description that it uses demo mode with recorded Gemini answers. To show a live answer, record the pickup shot at the bottom of this page.
 
 ## Shots
 
