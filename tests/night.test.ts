@@ -41,7 +41,7 @@ describe('a generated night', () => {
       for (const s of seeds.slice(0, 8)) {
         const { w } = play({ trains, reel_titles: ['a b', 'c d'], line: 'x', because: 'y' }, s, { sleeps: false, upper: 0 });
         expect(w.stats.reelFalls).toBe(0);
-        expect(w.stats.shipped.length).toBeGreaterThan(8);
+        expect(w.marks.filter((m) => m === 'ship').length).toBeGreaterThan(8);
       }
     }
   });
@@ -95,6 +95,57 @@ describe('a generated night', () => {
       w.events.length = 0;
     }
     expect(chosen).not.toBe('');
+  });
+
+  it('counts trains, not trips: every name lands in one column', () => {
+    for (const s of seeds.slice(0, 10)) {
+      const seen = new Set<string>();
+      const { w } = play(tonightPlan(s), s, { sleeps: s % 2 === 0, upper: 0.4 }, (n) => { for (const t of n.trains) if (t.kind !== 'sleeper') seen.add(t.spec.label); });
+      const { shipped, letGo, abandoned, byKind } = w.stats;
+      expect(new Set(shipped).size).toBe(shipped.length);
+      expect(abandoned.filter((l) => shipped.includes(l))).toEqual([]);
+      const by = Object.values(byKind);
+      expect(by.reduce((n, k) => n + k.shipped, 0)).toBe(shipped.length);
+      expect(by.reduce((n, k) => n + k.abandoned + k.passed, 0)).toBe(letGo);
+      for (const l of shipped) expect(seen.has(l)).toBe(true);
+    }
+  });
+
+  it('asks the Dispatcher early enough to wait for it', () => {
+    for (const s of seeds.slice(0, 10)) {
+      for (const sleeps of [true, false]) {
+        const at: Record<string, number> = {};
+        const w = new World(tonightPlan(s), s);
+        const bot = new Bot(w, { sleeps, upper: 0.4 }, makeRng(s));
+        let slept = -1;
+        for (let t = 0; t < 200 && !w.ended; t += T.DT) {
+          bot.update(T.DT);
+          w.step(T.DT);
+          for (const e of w.events.splice(0)) {
+            if (e.type === 'needNote') slept = w.stats.sleptMinutes;
+            at[e.type === 'act' ? `act${e.act}` : e.type] ??= t;
+          }
+        }
+        expect(at.act2! - at.needAdapt!).toBeGreaterThan(9);
+        expect(at.dawn! - at.needNote!).toBeGreaterThan(7);
+        // Nothing the note says about sleep can go stale.
+        expect(w.stats.sleptMinutes).toBe(slept);
+      }
+    }
+  });
+
+  it('slows down for the first Sleeper and the first fall', () => {
+    const w = new World(tonightPlan(5), 5);
+    const bot = new Bot(w, { sleeps: false, upper: 0 }, makeRng(1));
+    let board = 1;
+    for (let i = 0; i < 120 * 60; i++) { bot.update(T.DT); w.step(T.DT); for (const e of w.events.splice(0)) if (e.type === 'board' && e.first) board = w.timeScale; }
+    expect(board).toBeLessThan(0.6);
+    const f = new World(tonightPlan(5), 5);
+    f.input.dive = true;
+    let slowest = 1;
+    for (let i = 0; i < 240 && !f.onReel; i++) { f.step(T.DT); slowest = Math.min(slowest, f.timeScale); }
+    expect(f.onReel).toBe(true);
+    expect(slowest).toBeLessThan(0.4);
   });
 
   it('is the same night for everyone on the same seed', () => {

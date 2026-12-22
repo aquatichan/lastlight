@@ -13,13 +13,15 @@ export class Bot {
   constructor(private w: World, private style: BotStyle, private rng: () => number) {}
 
   /** Where would we come down if we did this from here? */
-  private predict(plan: Plan): number {
+  private predict(plan: Plan, hop?: number): number {
     const w = this.w;
     let { y, vy } = w;
     const diving = plan === 'dive';
     if (diving) vy = Math.max(vy, T.DIVE_V);
+    if (hop !== undefined) vy = -T.JUMP_V;
     for (let t = 0; t < 2.2; t += 1 / 60) {
-      const g = diving ? T.GRAVITY_DOWN : w.gravity(vy, plan === 'hold');
+      const g = diving ? T.GRAVITY_DOWN : w.gravity(vy, hop === undefined ? plan === 'hold' : t < hop);
+      if (hop !== undefined && vy < 0 && t >= hop) vy *= Math.pow(T.JUMP_CUT, 26 / 60);
       const before = y;
       vy = Math.min(1700, vy + g / 60);
       y += vy / 60;
@@ -94,12 +96,16 @@ export class Bot {
       this.plan = best?.[0] ?? 'hold';
       if (this.plan === 'dive') inp.dive = true;
     }
+    // A plain jump that's going to miss can still be turned into a dive.
+    if (!w.launched && !w.diving && w.vy > 0 && this.predict('none') === 2 && this.predict('dive') < 2) inp.dive = true;
     inp.held = this.plan === 'hold' || this.holdFor > 0;
   }
   private decided = false;
   private wantUpper = false;
 
-  private hop(hold: number): void {
+  /** Jumps for about this long, or for whatever length comes down on a roof. */
+  private hop(want: number): void {
+    const hold = this.w.onReel ? want : [want, 0.05, 0.15, 0.3, 0.45].find((h) => this.predict('none', h) < 2) ?? want;
     this.w.input.jump = true;
     this.w.input.held = true;
     this.holdFor = hold;

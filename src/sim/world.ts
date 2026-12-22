@@ -2,7 +2,7 @@ import type { Kind, KindTally, NightPlan, NightStats, TrainSpec } from '../../sh
 import { makeRng, type Rng } from '../../shared/rng.js';
 import * as T from './tuning.js';
 
-export interface Hazard { at: number; hit: boolean; icon: number }
+export interface Hazard { at: number; hit: boolean; icon: number; passed?: boolean }
 export interface Hatch { spec: TrainSpec }
 export interface Car {
   x: number; w: number; engine: boolean; index: number;
@@ -15,7 +15,12 @@ export interface Train {
 }
 
 export type GameEvent =
-  | { type: 'jump' | 'dive' | 'dawn' | 'sleeperNear' | 'wake' | 'needAdapt' }
+  | { type: 'jump' | 'dive' | 'dawn' | 'wake' | 'needAdapt' | 'needNote' }
+  /** The Sleeper: on its way, under your feet, and gone without you. */
+  | { type: 'sleeperNear' | 'board'; first: boolean }
+  | { type: 'sleeperMissed'; more: boolean }
+  | { type: 'falling'; first: boolean }
+  | { type: 'near'; points: number }
   | { type: 'land'; hard: boolean; reel: boolean }
   | { type: 'car'; index: number }
   | { type: 'ship'; train: Train; points: number; combo: number; full: boolean }
@@ -32,6 +37,13 @@ export type GameEvent =
 export interface Input { held: boolean; jump: boolean; dive: boolean }
 
 export type Mark = 'ship' | 'sleep' | 'reel';
+
+const PASSED = 0;
+const LEFT = 1;
+const SHIPPED = 2;
+/** Where the first ping of every night waits. */
+const FIRST_PING = 500;
+const FALL_LINE = T.ROOF[1] + 14;
 
 export class World {
   readonly input: Input = { held: false, jump: false, dive: false };
@@ -67,7 +79,6 @@ export class World {
   reelScroll = 0;
 
   readonly marks: Mark[] = [];
-  readonly becauses: string[] = [];
   readonly stats: NightStats = {
     shipped: [], abandoned: [], letGo: 0, trips: 0, reelSeconds: 0, reelFalls: 0, sleptMinutes: 0, chosen: [], score: 0,
     byKind: { quick: { shipped: 0, abandoned: 0, passed: 0 }, local: { shipped: 0, abandoned: 0, passed: 0 }, long: { shipped: 0, abandoned: 0, passed: 0 } },
@@ -90,27 +101,38 @@ export class World {
   private spawned = 0;
   private leaping = false;
   private lastTrain: Train | null | undefined = undefined;
+  private reasons: [string, string] = ['', ''];
+  private adaptAsked = false;
+  private noteAsked = false;
+  private fates = new Map<string, { kind: Kind; fate: number }>();
 
   constructor(plan: NightPlan, seed: number) {
     this.rng = makeRng(seed);
     this.queue = [...plan.trains];
     this.pool = [...plan.trains];
     this.reelTitles = plan.reel_titles.length ? plan.reel_titles : ['one more then sleep'];
-    if (plan.because) this.becauses.push(plan.because);
+    this.reasons[0] = plan.because;
     this.on = this.addTrain(1, this.take(1), -90);
     this.car = this.on.cars[0]!;
     this.on.ridden = true;
+    // The first ride is a lesson: one ping, always in the same place, and nothing uncouples early.
+    this.on.slack = 2.4;
+    const third = this.on.cars[2]!;
+    third.hazards = [{ at: FIRST_PING - third.x, hit: false, icon: 1 }];
     this.fill();
   }
 
   get runSpeed(): number { return T.lerp(T.RUN_MIN, T.RUN_MAX, T.clamp(this.minute / T.NIGHT_MIN)); }
   get pace(): number {
     const trip = this.tripT > 0.34 ? 0.05 : T.lerp(1, 0.05, this.tripT / 0.34);
-    return trip * (this.boostT > 0 ? 1.35 : 1);
+    const start = T.lerp(0.6, 1, T.clamp(this.time / 1.5));
+    return trip * start * (this.boostT > 0 ? 1.35 : 1);
   }
   get timeScale(): number { return this.slowT > 0 ? T.lerp(1, this.slowTo, T.smooth(Math.min(1, this.slowT / 0.18))) : 1; }
   get sleeping(): boolean { return this.sleepT >= 0; }
   get rest(): number { return T.restMultiplier(this.stats.sleptMinutes); }
+  /** Why the Dispatcher did what it did tonight. */
+  get becauses(): string[] { return this.reasons.filter(Boolean); }
   get finalScore(): number { return Math.round((this.score * this.rest) / 10) * 10; }
 
   /** Swap in a better plan for the rest of the night, used when Gemini answers after boarding. */
@@ -118,7 +140,7 @@ export class World {
     this.queue = [...plan.trains];
     this.pool = [...plan.trains];
     if (plan.reel_titles.length) this.reelTitles = plan.reel_titles;
-    this.becauses[0] = plan.because;
+    this.reasons[0] = plan.because;
   }
 
   /** The adapted last act. Safe to call at any time; it takes effect when the coast begins. */
@@ -129,9 +151,14 @@ export class World {
     const plan = this.finalAct;
     if (!plan) return;
     this.finalAct = null;
-    if (plan.trains.length) { this.queue = [...plan.trains]; this.pool = [...plan.trains]; }
+    if (plan.trains.length) {
+      // The new trains first, then whatever from earlier is still open.
+      const fresh = new Set(plan.trains.map((t) => t.label));
+      this.queue = [...plan.trains];
+      this.pool = [...plan.trains, ...this.pool.filter((t) => !fresh.has(t.label))];
+    }
     if (plan.reel_titles.length) this.reelTitles = plan.reel_titles;
-    this.becauses.push(plan.because);
+    this.reasons[1] = plan.because;
     this.events.push({ type: 'say', line: plan.line });
   }
 
@@ -164,7 +191,7 @@ export class World {
       cars.push({ x, w: cw, engine, index: i, detached: false, drift: 0, detachAt: Infinity, cleared: false, hazards: [], dip: 0, dipV: 0 });
       x += cw + T.CAR_GAP;
     }
-    const train: Train = { id: this.nextId++, track, kind, spec, cars, armed: false, ridden: false, cleared: 0, shipped: false, pinned: false, slack: T.SLACK[spec.urgency] ?? 0.8 };
+    const train: Train = { id: this.nextId++, track, kind, spec, cars, armed: false, ridden: false, cleared: 0, shipped: false, pinned: false, slack: (T.SLACK[spec.urgency] ?? 0.8) * T.SLACK_BY_ACT[this.act]! };
     this.frontier[track] = x - T.CAR_GAP;
     if (kind !== 'sleeper' && this.spawned++ > 0) this.addHazards(train, tail);
     this.trains.push(train);
@@ -172,7 +199,7 @@ export class World {
   }
 
   private addHazards(train: Train, tail: number): void {
-    const chance = this.spawned < 4 ? 0.3 : 0.38 + 0.3 * (this.minute / T.NIGHT_MIN);
+    const chance = (this.spawned < 4 ? 0.3 : 0.38 + 0.3 * (this.minute / T.NIGHT_MIN)) * T.PINGS_BY_ACT[this.act]!;
     let last = -Infinity;
     for (const car of train.cars) {
       if (car.engine) continue;
@@ -197,7 +224,7 @@ export class World {
         const sleeper = this.addTrain(1, { label: 'SLEEPER', kind: 'long', urgency: 1, stake: 0 }, tail, 'sleeper');
         specs.forEach((spec, i) => { sleeper.cars[i + 1]!.hatch = { spec }; });
         this.clearAbove(tail);
-        this.events.push({ type: 'sleeperNear' });
+        this.events.push({ type: 'sleeperNear', first: this.stats.chosen.length === 0 });
       } else {
         this.addTrain(1, this.take(1), tail);
       }
@@ -208,13 +235,33 @@ export class World {
     }
   }
 
-  /** The choice to sleep gets the stage to itself: nothing runs above a Sleeper unless it was already in view. */
+  /**
+   * The choice to sleep gets the stage to itself. An upper train nobody has seen yet runs later instead.
+   * One that's already in view gains or loses cars, out of sight, until it ends one easy drop before the Sleeper.
+   */
   private clearAbove(tail: number): void {
-    const unseen = (t: Train) => t.track === 0 && t.cars[0]!.x > Math.max(1250, tail - 250);
+    const unseen = (t: Train) => t.track === 0 && t.cars[0]!.x > T.IN_VIEW;
     for (const t of this.trains) if (unseen(t)) this.queue.push(t.spec);
     this.trains = this.trains.filter((t) => !unseen(t));
-    const above = this.trains.findLast((t) => t.track === 0)?.cars.at(-1);
-    this.frontier[0] = Math.max(above ? above.x + above.w : 0, this.frontier[1] - 260);
+    const above = this.trains.findLast((t) => t.track === 0);
+    const end = tail - 100;
+    if (above) {
+      const engine = above.cars.at(-1)!;
+      while (above.cars.length > 2 && engine.x + engine.w > end && above.cars.at(-2)!.x > T.IN_VIEW) {
+        engine.x = above.cars.at(-2)!.x;
+        engine.index--;
+        above.cars.splice(-2, 1);
+      }
+      const { w } = above.cars[0]!;
+      while (engine.x > T.IN_VIEW - 100 && engine.x + w + T.CAR_GAP + engine.w <= end) {
+        const before = above.cars.at(-2)!;
+        above.cars.splice(-1, 0, { ...before, x: engine.x, index: engine.index, hazards: [], cleared: false, detachAt: before.detachAt + (w + T.CAR_GAP) / this.runSpeed });
+        engine.x += w + T.CAR_GAP;
+        engine.index++;
+      }
+    }
+    const last = above?.cars.at(-1);
+    this.frontier[0] = Math.max(last ? last.x + last.w : 0, this.frontier[1] - 260);
   }
 
   /* ---------- stepping ---------- */
@@ -243,6 +290,10 @@ export class World {
     this.minute += dt * T.CLOCK_RATE * (this.onReel ? T.REEL_RATE : 1);
     this.fatigue = T.clamp(this.fatigue + (dt / T.FATIGUE_SECONDS) * (this.onReel ? 1.6 : 1));
     this.checkAct();
+    if (!this.noteAsked && this.minute >= T.NOTE_AT && !this.trains.some((t) => t.kind === 'sleeper' && t.cars.at(-1)!.x > 0)) {
+      this.noteAsked = true;
+      this.events.push({ type: 'needNote' });
+    }
     if (this.minute >= T.NIGHT_MIN) {
       this.minute = T.NIGHT_MIN - 0.01;
       this.grace += dt;
@@ -254,11 +305,11 @@ export class World {
   }
 
   private checkAct(): void {
+    if (!this.adaptAsked && this.minute >= T.ADAPT_AT) { this.adaptAsked = true; this.events.push({ type: 'needAdapt' }); }
     const next = this.act + 1;
     if (next > 2 || this.minute < T.ACTS[next]!) return;
     this.act = next;
     this.events.push({ type: 'act', act: next });
-    if (next === 1) this.events.push({ type: 'needAdapt' });
     if (next === 2) this.applyFinalAct();
   }
 
@@ -272,9 +323,25 @@ export class World {
 
   private retire(t: Train): void {
     if (t.shipped || t.kind === 'sleeper') return;
-    const tally: KindTally = this.stats.byKind[t.kind];
-    this.stats.letGo++;
-    if (t.cleared > 0) { tally.abandoned++; this.stats.abandoned.push(t.spec.label); } else tally.passed++;
+    this.settleFate(t.spec.label, t.kind, t.cleared > 0 ? LEFT : PASSED);
+  }
+
+  /** Each name counts once, by the best thing that happened to it. A train that comes round again isn't a new one. */
+  private settleFate(label: string, kind: Kind, fate: number): void {
+    const old = this.fates.get(label);
+    if (old && old.fate >= fate) return;
+    this.fates.set(label, { kind, fate });
+    const s = this.stats;
+    if (fate === SHIPPED) s.shipped.push(label);
+    if (fate === LEFT) s.abandoned.push(label);
+    else s.abandoned = s.abandoned.filter((l) => l !== label);
+    const zero = (): KindTally => ({ shipped: 0, abandoned: 0, passed: 0 });
+    s.byKind = { quick: zero(), local: zero(), long: zero() };
+    s.letGo = 0;
+    for (const f of this.fates.values()) {
+      s.byKind[f.kind][f.fate === SHIPPED ? 'shipped' : f.fate === LEFT ? 'abandoned' : 'passed']++;
+      if (f.fate !== SHIPPED) s.letGo++;
+    }
   }
 
   private stepTrains(move: number, dt: number): void {
@@ -298,7 +365,10 @@ export class World {
       }
     }
     const gone = (t: Train) => { const e = t.cars.at(-1)!; return e.x + e.w < -900; };
-    for (const t of this.trains) if (gone(t)) this.retire(t);
+    for (const t of this.trains) if (gone(t)) {
+      this.retire(t);
+      if (t.kind === 'sleeper') this.events.push({ type: 'sleeperMissed', more: T.SLEEPER_AT[this.sleepers] !== undefined });
+    }
     this.trains = this.trains.filter((t) => !gone(t));
   }
 
@@ -314,7 +384,8 @@ export class World {
   private stepRunner(dt: number): void {
     const inp = this.input;
     this.buffer = inp.jump ? T.BUFFER : Math.max(0, this.buffer - dt);
-    this.diveBuffer = inp.dive ? 0.24 : Math.max(0, this.diveBuffer - dt);
+    // On the Sleeper, asking a little early still gets you the next hatch.
+    this.diveBuffer = inp.dive ? (this.on?.kind === 'sleeper' ? 0.55 : 0.24) : Math.max(0, this.diveBuffer - dt);
     this.coyote = this.grounded ? T.COYOTE : Math.max(0, this.coyote - dt);
     this.tripAir = Math.max(0, this.tripAir - dt);
 
@@ -325,6 +396,7 @@ export class World {
     else if (inp.dive && !this.grounded && !this.diving) this.dive();
 
     if (!this.grounded) this.stepAir(dt);
+    this.stepNear();
     this.stepHazards();
   }
 
@@ -421,14 +493,13 @@ export class World {
     this.combo++;
     const points = Math.round((train.spec.stake * 100 * portion * (1 + 0.25 * Math.min(8, this.combo - 1)) * (train.pinned ? 3 : 1)) / 10) * 10;
     this.score += points;
-    this.stats.shipped.push(train.spec.label);
-    this.stats.byKind[train.kind].shipped++;
+    this.settleFate(train.spec.label, train.kind, SHIPPED);
     this.marks.push('ship');
     this.events.push({ type: 'ship', train, points, combo: this.combo, full: portion > 0.99 });
   }
 
   gravity(vy: number, held: boolean): number {
-    if (this.launched) return vy > 0 && held ? T.FLOAT_G : T.LAUNCH_G;
+    if (this.launched) return (vy > 0 && held ? T.FLOAT_G : T.LAUNCH_G) * T.WIND_BY_ACT[this.act]!;
     return vy < 0 ? T.GRAVITY_UP : T.GRAVITY_DOWN;
   }
 
@@ -444,6 +515,12 @@ export class World {
       if (track === 0 && this.diving) continue;
       const hit = this.carAt(track, 14);
       if (hit) { this.land(track, hit); return; }
+    }
+    // Past the last roof there's only the feed. The first time, you get to see it coming.
+    if (before <= FALL_LINE && this.y > FALL_LINE) {
+      const first = this.stats.reelFalls === 0;
+      if (first) { this.slowT = 0.85; this.slowTo = 0.26; }
+      this.events.push({ type: 'falling', first });
     }
     if (this.y >= T.ROOF[2]) this.landReel();
   }
@@ -470,8 +547,14 @@ export class World {
     this.leaping = false;
     if (train.kind === 'sleeper' && dived) {
       const hatch = this.hatchUnder(car);
-      if (hatch) this.sleep(hatch);
-      else this.diveBuffer = 0;
+      if (hatch) { this.sleep(hatch); return; }
+      this.diveBuffer = 0;
+    }
+    if (train.kind === 'sleeper') {
+      // The night slows down until you've made up your mind once.
+      const first = this.stats.chosen.length === 0;
+      if (first) { this.slowT = 1.7; this.slowTo = 0.5; }
+      this.events.push({ type: 'board', first });
     }
   }
 
@@ -507,6 +590,22 @@ export class World {
     this.events.push({ type: 'reelTick', points });
   }
 
+  /** Clearing a ping by a hair is worth something. */
+  private stepNear(): void {
+    for (const t of this.trains) {
+      for (const c of t.cars) {
+        for (const h of c.hazards) {
+          if (h.passed || h.hit || c.x + h.at > 0) continue;
+          h.passed = true;
+          const over = T.ROOF[t.track] - this.y;
+          if (this.grounded || over < 0 || over > 74 || c.x + h.at < -30) continue;
+          this.score += 25;
+          this.events.push({ type: 'near', points: 25 });
+        }
+      }
+    }
+  }
+
   private stepHazards(): void {
     if (this.tripAir > 0 || !this.grounded || !this.on) return;
     for (const c of this.on.cars) {
@@ -529,10 +628,11 @@ export class World {
     const spec = hatch.spec;
     const others = sleeper.cars.flatMap((c) => (c.hatch && c.hatch !== hatch ? [c.hatch.spec.label] : []));
     this.refill();
-    const missed = this.queue.splice(0, 2).map((s) => s.label);
-    const gone = [...others, ...missed];
+    const missed = this.queue.splice(0, 2);
+    const gone = [...others, ...missed.map((s) => s.label)];
     for (const t of this.trains) this.retire(t);
-    this.stats.letGo += gone.length;
+    for (const c of sleeper.cars) if (c.hatch && c.hatch !== hatch) this.settleFate(c.hatch.spec.label, c.hatch.spec.kind, PASSED);
+    for (const s of missed) this.settleFate(s.label, s.kind, PASSED);
     this.stats.chosen.push(spec.label);
     this.marks.push('sleep');
     this.sleepT = 0;

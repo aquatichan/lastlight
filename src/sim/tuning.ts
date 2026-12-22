@@ -32,6 +32,13 @@ export const SLEEP_LATEST = 346;
 export const SLEEP_SECONDS = 3.6;
 export const WAKE_AT = 2.3;
 export const FATIGUE_SECONDS = 44;
+/** When the Dispatcher is asked, well before each answer is needed. */
+export const ADAPT_AT = 104;
+export const NOTE_AT = 330;
+/** What each place does to you. City: pings. Bridge: wind under your launches. Coast: quiet phones, short fuses. */
+export const PINGS_BY_ACT = [1, 0.85, 0.55] as const;
+export const WIND_BY_ACT = [1, 0.84, 1] as const;
+export const SLACK_BY_ACT = [1, 1, 0.82] as const;
 
 export const CAR_GAP = 8;
 export const ENGINE_W = 184;
@@ -44,6 +51,8 @@ export const CARS: Record<Kind | 'sleeper', { n: number; w: number }> = {
 /** Seconds of slack before each car uncouples, by urgency. */
 export const SLACK = [0, 1.25, 0.8, 0.46] as const;
 export const HATCH_REACH = 82;
+/** Anything starting further ahead than this is off the right edge of the widest screen. */
+export const IN_VIEW = 1300;
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
