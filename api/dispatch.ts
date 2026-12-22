@@ -119,10 +119,17 @@ export function GET(): Response {
   return json({ dispatcher: process.env.GEMINI_API_KEY ? 'gemini' : 'fallback', model: model() });
 }
 
-export async function POST(request: Request): Promise<Response> {
+/** Hosts rewrite URLs differently, so accept any of the names we were reached by, or the browser's own word for it. */
+function sameSite(request: Request): boolean {
   const origin = request.headers.get('origin');
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-  if (origin && host && URL.canParse(origin) && new URL(origin).host !== host) return json({ error: 'forbidden' }, 403);
+  if (!origin || request.headers.get('sec-fetch-site') === 'same-origin') return true;
+  if (!URL.canParse(origin)) return false;
+  const names = [request.headers.get('x-forwarded-host'), request.headers.get('host'), new URL(request.url).host];
+  return names.includes(new URL(origin).host);
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (!sameSite(request)) return json({ error: 'forbidden' }, 403);
 
   const text = await request.text();
   if (text.length > MAX_BODY) return json({ error: 'too_large' }, 413);

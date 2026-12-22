@@ -1,0 +1,16 @@
+# Set GEMINI_API_KEY in Netlify's environment variables. Without it the game runs on the local Dispatcher.
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # The model name is public (it's in the README), so it must not trip secret scanning.
+  SECRETS_SCAN_OMIT_KEYS = "GEMINI_MODEL"
+
+[[redirects]]
+  from = "/api/dispatch"
+  to = "/.netlify/functions/dispatch"
+  status = 200
+  force = true

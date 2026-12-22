@@ -6,5 +6,5 @@
     "noFallthroughCasesInSwitch": true, "skipLibCheck": true, "noEmit": true,
     "isolatedModules": true, "allowImportingTsExtensions": false
   },
-  "include": ["src", "shared", "api", "tests", "vite.config.ts"]
+  "include": ["src", "shared", "api", "netlify", "tests", "vite.config.ts"]
 }
