@@ -1,0 +1,147 @@
+/* The Dismissed poster. One face, three colours, no chrome.
+   Closed rows spell the word. Open rows give the letters back to what she said. */
+@font-face {
+  font-family: 'Anybody';
+  src: url('anybody.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: block; /* the word is drawn from this font's metrics, so a fallback would be the wrong shape */
+}
+
+.poster {
+  --field: #f5bdd3;   /* flat pink, the logo's tint at full strength */
+  --verdict: #2b0a1f; /* the word, the controls, anything the record says */
+  --hers: #96084b;    /* only ever her own words */
+  --pitch: 64px;
+  --fs: clamp(19px, 5.4vw, 48px);
+  --column: 280px;
+  --wdth: 74;
+
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
+  min-height: calc(100vh - var(--above, 0px));
+  min-height: calc(100svh - var(--above, 0px));
+  padding: 24px 16px;
+  overflow-x: clip;
+  background: var(--field);
+  color: var(--verdict);
+  font-family: 'Anybody', 'Arial Narrow', sans-serif;
+  text-align: center;
+}
+body { margin: 0; }
+/* Only the field shows until the font lands, so nothing is drawn twice. Three seconds at most. */
+.poster.is-waiting > * { visibility: hidden; }
+.poster, .poster *, .poster *::before { box-sizing: border-box; }
+.poster ::selection { background: var(--verdict); color: var(--field); }
+.poster-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.poster-word { display: grid; justify-items: center; }
+.line {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--column);
+  height: var(--pitch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hers);
+  font-family: inherit;
+  font-size: var(--fs);
+  font-variation-settings: 'wdth' var(--wdth), 'wght' 640;
+  line-height: var(--pitch);
+  white-space: pre;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.k { position: relative; }
+.l, .r { position: absolute; top: 0; }
+.l { right: calc(50% + var(--half, .28em)); }
+.r { left: calc(50% + var(--half, .28em)); }
+
+/* Folded: only once poster.js has measured the page. Closing is quicker than opening. */
+.is-ready .k { width: calc(var(--half) * 2); height: var(--pitch); display: grid; justify-content: center; }
+.is-ready .g {
+  pointer-events: none; /* the stretched box covers its neighbours; the row takes the press */
+  color: var(--verdict);
+  font-variation-settings: 'wdth' 150, 'wght' 800;
+  transform: translate(var(--tx), var(--ty)) scale(var(--sx), var(--sy));
+  transition: transform 150ms cubic-bezier(.5, 0, .9, .5), font-variation-settings 150ms linear, color 100ms linear;
+}
+.is-ready .l, .is-ready .r { pointer-events: none; visibility: hidden; transition: clip-path 110ms ease-in, visibility 0s 110ms; }
+.is-ready .l { clip-path: inset(0 0 0 100%); }
+.is-ready .r { clip-path: inset(0 100% 0 0); }
+
+.is-ready .is-open .g {
+  font-variation-settings: 'wdth' var(--wdth), 'wght' 640;
+  transform: none;
+  transition: transform 420ms cubic-bezier(.16, 1, .3, 1), font-variation-settings 420ms cubic-bezier(.16, 1, .3, 1), color 240ms linear;
+}
+.is-ready .is-open :is(.l, .r) {
+  clip-path: inset(0);
+  pointer-events: auto;
+  visibility: visible;
+  transition: clip-path 520ms cubic-bezier(.16, 1, .3, 1) 60ms, visibility 0s;
+}
+.is-ready .is-kept .g { color: var(--hers); }
+.is-ready .is-read :is(.l, .g, .r) {
+  color: var(--verdict);
+  text-decoration: underline;
+  text-decoration-thickness: .07em;
+  text-underline-offset: .16em;
+}
+.line:focus { outline: none; }
+.line:focus-visible::before {
+  content: '';
+  position: absolute;
+  inset: 2px calc((var(--column) - var(--span, var(--column))) / 2 - 10px);
+  border: 3px solid var(--verdict);
+  border-radius: 6px;
+}
+
+.poster-ruler { position: absolute; visibility: hidden; width: min(100%, 580px); height: 0; overflow: hidden; }
+.poster-ruler .poster-caption { min-height: 0; }
+.poster-foot { position: relative; display: grid; align-content: start; justify-items: center; gap: 16px; width: min(100%, 580px); margin-top: 20px; }
+.poster-caption {
+  min-height: var(--caption, 4.2em); /* poster.js reserves the tallest sentence, so the word never moves */
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.4;
+  font-variation-settings: 'wdth' 92, 'wght' 480;
+  text-wrap: balance;
+}
+.poster-caption a { color: inherit; text-underline-offset: .2em; }
+.poster-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; }
+.poster-main, .poster-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px;
+  font: inherit; font-size: 18px;
+  font-variation-settings: 'wdth' 92, 'wght' 650;
+}
+.poster-main { min-width: 184px; padding: 0 24px; border: 3px solid var(--verdict); border-radius: 6px; background: var(--verdict); color: var(--field); cursor: pointer; }
+@media (hover: hover) { .poster-main:hover { background: var(--field); color: var(--verdict); } }
+.poster-main[hidden] { display: none; }
+button.poster-link { border: 0; background: none; text-decoration: underline; cursor: pointer; }
+.poster-link { padding: 0 4px; color: var(--verdict); text-decoration-thickness: 2px; text-underline-offset: .28em; }
+.poster-link:hover { text-decoration-thickness: 4px; }
+.poster :is(a, .poster-main):focus-visible { outline: 3px solid var(--verdict); outline-offset: 3px; border-radius: 6px; }
+
+@media (max-width: 480px) {
+  .poster { --wdth: 64; }
+  .poster-caption { font-size: 17px; }
+  .poster-actions { gap: 8px 20px; }
+  .poster-main { min-width: 168px; }
+}
+@media (max-width: 380px) { .poster-link { font-size: 16px; } .poster-actions { gap: 4px 14px; } }
+/* Wide but short, such as a phone on its side: rows stop shrinking at 44px and the page scrolls. */
+@media (max-height: 520px) { .poster { align-items: start; } }
+
+@media (prefers-reduced-motion: reduce) { .poster * { transition: none !important; } }
+@media print {
+  .poster-foot { display: none; }
+  .is-ready .g { transform: none !important; color: var(--hers) !important; font-variation-settings: 'wdth' var(--wdth), 'wght' 640 !important; }
+  .is-ready :is(.l, .r) { clip-path: none !important; visibility: visible !important; }
+}
